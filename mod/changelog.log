@@ -1,4 +1,13 @@
-# Minecraft Version(s): 26.1–26.3
+# Minecraft Version(s): 26.1–26.4
+## 1.117.0
+- Minecraft 26.4 (Deep Freeze); 26.1 to 26.3 keep working, one jar per version
+- server.properties: the new allowed-connection-ids, status-contact-details, enable-legacy-status and key-rotation-period-seconds with descriptions
+- Frostbites (26.4) in games: ranged when they hold an ice ball (frostbite {equipment:{mainhand:{id:"minecraft:ice_ball",count:1}}}), else melee; as a boss their trophy is a zombie head
+- World generation times: from 26.4 on, terrain and surface are one step, because Minecraft makes them together
+- Items kept by the mod (market, inbox, kits, pet bags, NPC gear) from before 26.4 keep their equip and eating sounds; 26.4 makes such items silent unless the sound is written out
+- Fixed a crash: someone logging out or losing their connection inside a dungeon, Rogue run or other game could crash the server, or leave a double of them behind that kept them from joining until a restart. The same could happen when someone joined inside a dungeon (after a crash)
+- Minecraft 26.1 and 26.2: the server starts with the mod again (it crashed at the start since land claims, 1.9.0), and fire in claims and placed spawners work there
+- Performance hints about world generation point to the panel's own pregeneration (World → Borders & reset) instead of Chunky
 ## 1.116.3
 - Game log lines: only who started a game and how it ended, with the score ("Games: NiceRon ended Bow_down: 42 points"); parkour, race and maze runs log theirs too. Deaths, respawns, hub moves, bosses, clean-ups, queues and the weekly roundup are debug lines now. The target practice bow-draw lines are gone
 ## 1.116.2

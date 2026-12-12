@@ -1,7 +1,6 @@
 package eu.explorerseden.nicecontrolcenter.core;
 
 import net.minecraft.ChatFormatting;
-import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -10,6 +9,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import eu.explorerseden.nicecontrolcenter.command.Cmd;
+import eu.explorerseden.nicecontrolcenter.compat.CommandTree;
 
 /**
  * When each online player last did something (moved, looked around), for AFK checks: claim blocks are
@@ -32,14 +33,14 @@ public final class PlayerActivity {
 
 	public static void register() {
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(PlayerActivity::tick);
-		net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((h, s, server) -> acted(h.player));
-		net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register((h, server) -> {
-			last.remove(h.player.getUUID());
-			active.remove(h.player.getUUID());
-			away.remove(h.player.getUUID());
+		net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.JOIN.register(player -> acted(player));
+		net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.LEAVE.register(player -> {
+			last.remove(player.getUUID());
+			active.remove(player.getUUID());
+			away.remove(player.getUUID());
 		});
-		net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register((dispatcher, access, env) -> dispatcher.register(
-				Commands.literal("afk").requires(eu.explorerseden.nicecontrolcenter.command.Everyone.unless(PERMISSION_AFK)).executes(ctx -> {
+		CommandTree.onRegister(dispatcher -> dispatcher.register(
+				Cmd.literal("afk").requires(eu.explorerseden.nicecontrolcenter.command.Everyone.unless(PERMISSION_AFK)).executes(ctx -> {
 					ServerPlayer player = ctx.getSource().getPlayerOrException();
 					if (away.remove(player.getUUID())) {
 						acted(player);

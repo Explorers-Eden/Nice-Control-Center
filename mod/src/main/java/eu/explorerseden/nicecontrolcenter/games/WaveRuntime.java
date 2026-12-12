@@ -16,7 +16,6 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
@@ -157,8 +156,8 @@ public final class WaveRuntime {
 		ServerPlayerEvents.AFTER_RESPAWN.register((old, now, alive) -> {
 			if (!alive) respawned(now.level().getServer(), now);
 		});
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-			ServerPlayer p = handler.player;
+		ServerPlayerEvents.LEAVE.register(p -> {
+			MinecraftServer server = p.level().getServer();
 			Game g = playing.get(p.getUUID());
 			if (g != null) out(server, g, p, null);
 			unqueue(p.getUUID());

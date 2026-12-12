@@ -15,11 +15,8 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
 import me.lucko.fabric.api.permissions.v0.Permissions;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.GameProfileArgument;
 import net.minecraft.commands.arguments.TimeArgument;
 import net.minecraft.network.chat.Component;
@@ -36,6 +33,8 @@ import eu.explorerseden.nicecontrolcenter.market.MarketStore;
 import eu.explorerseden.nicecontrolcenter.pets.PetStore;
 import eu.explorerseden.nicecontrolcenter.players.Perks;
 import eu.explorerseden.nicecontrolcenter.players.TempFly;
+import eu.explorerseden.nicecontrolcenter.command.Cmd;
+import eu.explorerseden.nicecontrolcenter.compat.CommandTree;
 
 /**
  * Hands out non-item rewards, for /reward (admins) and rules in Rewards. Every give returns a short
@@ -162,66 +161,66 @@ public final class RewardActions {
 	// ---------------------------------------------------------------- commands
 
 	public static void register() {
-		CommandRegistrationCallback.EVENT.register((dispatcher, access, env) -> register(dispatcher));
+		CommandTree.onRegister(dispatcher -> register(dispatcher));
 	}
 
 	private static void register(CommandDispatcher<CommandSourceStack> d) {
-		LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("reward").requires(Permissions.require(PERMISSION, PermissionLevel.GAMEMASTERS));
-		var players = (java.util.function.Supplier<com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, ?>>) () -> Commands.argument("players", GameProfileArgument.gameProfile());
+		LiteralArgumentBuilder<CommandSourceStack> root = Cmd.literal("reward").requires(Permissions.require(PERMISSION, PermissionLevel.GAMEMASTERS));
+		var players = (java.util.function.Supplier<com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, ?>>) () -> Cmd.argument("players", GameProfileArgument.gameProfile());
 		// Timed with a level/multiplier.
 		for (String type : List.of("xp", "blockboost", "bondboost")) {
-			root.then(Commands.literal(type).then(players.get()
-					.then(Commands.literal("off").executes(ctx -> off(ctx, type)))
-					.then(Commands.argument("multiplier", DoubleArgumentType.doubleArg(1.1, 5)).then(Commands.argument("time", TimeArgument.time(1))
+			root.then(Cmd.literal(type).then(players.get()
+					.then(Cmd.literal("off").executes(ctx -> off(ctx, type)))
+					.then(Cmd.argument("multiplier", DoubleArgumentType.doubleArg(1.1, 5)).then(Cmd.argument("time", TimeArgument.time(1))
 							.executes(ctx -> run(ctx, type, a -> {
 								a.level = DoubleArgumentType.getDouble(ctx, "multiplier");
 								a.seconds = ctx.getArgument("time", Integer.class) / 20L;
 							}))))));
 		}
-		root.then(Commands.literal("haste").then(players.get()
-				.then(Commands.literal("off").executes(ctx -> off(ctx, "haste")))
-				.then(Commands.argument("level", IntegerArgumentType.integer(1, 3)).then(Commands.argument("time", TimeArgument.time(1))
+		root.then(Cmd.literal("haste").then(players.get()
+				.then(Cmd.literal("off").executes(ctx -> off(ctx, "haste")))
+				.then(Cmd.argument("level", IntegerArgumentType.integer(1, 3)).then(Cmd.argument("time", TimeArgument.time(1))
 						.executes(ctx -> run(ctx, "haste", a -> {
 							a.level = IntegerArgumentType.getInteger(ctx, "level");
 							a.seconds = ctx.getArgument("time", Integer.class) / 20L;
 						}))))));
 		// Timed without a level.
 		for (String type : List.of("fly", "spotlight", "toolcare")) {
-			root.then(Commands.literal(type).then(players.get()
-					.then(Commands.literal("off").executes(ctx -> off(ctx, type)))
-					.then(Commands.argument("time", TimeArgument.time(1)).executes(ctx -> run(ctx, type, a -> a.seconds = ctx.getArgument("time", Integer.class) / 20L)))));
+			root.then(Cmd.literal(type).then(players.get()
+					.then(Cmd.literal("off").executes(ctx -> off(ctx, type)))
+					.then(Cmd.argument("time", TimeArgument.time(1)).executes(ctx -> run(ctx, type, a -> a.seconds = ctx.getArgument("time", Integer.class) / 20L)))));
 		}
 		// Amounts.
-		root.then(Commands.literal("points").then(players.get()
-				.then(Commands.argument("amount", IntegerArgumentType.integer(-1_000_000, 1_000_000))
+		root.then(Cmd.literal("points").then(players.get()
+				.then(Cmd.argument("amount", IntegerArgumentType.integer(-1_000_000, 1_000_000))
 						.executes(ctx -> run(ctx, "points", a -> a.amount = IntegerArgumentType.getInteger(ctx, "amount"))))));
-		root.then(Commands.literal("claimblocks").then(players.get()
-				.then(Commands.argument("amount", IntegerArgumentType.integer(-1_000_000, 1_000_000))
+		root.then(Cmd.literal("claimblocks").then(players.get()
+				.then(Cmd.argument("amount", IntegerArgumentType.integer(-1_000_000, 1_000_000))
 						.executes(ctx -> run(ctx, "claimblocks", a -> a.amount = IntegerArgumentType.getInteger(ctx, "amount"))))));
-		root.then(Commands.literal("listings").then(players.get()
-				.then(Commands.literal("off").executes(ctx -> off(ctx, "listings")))
-				.then(Commands.argument("amount", IntegerArgumentType.integer(1, 100))
+		root.then(Cmd.literal("listings").then(players.get()
+				.then(Cmd.literal("off").executes(ctx -> off(ctx, "listings")))
+				.then(Cmd.argument("amount", IntegerArgumentType.integer(1, 100))
 						.executes(ctx -> run(ctx, "listings", a -> a.amount = IntegerArgumentType.getInteger(ctx, "amount"))))));
-		root.then(Commands.literal("petslots").then(players.get()
-				.then(Commands.literal("off").executes(ctx -> off(ctx, "petslots")))
-				.then(Commands.argument("amount", IntegerArgumentType.integer(1, 2))
+		root.then(Cmd.literal("petslots").then(players.get()
+				.then(Cmd.literal("off").executes(ctx -> off(ctx, "petslots")))
+				.then(Cmd.argument("amount", IntegerArgumentType.integer(1, 2))
 						.executes(ctx -> run(ctx, "petslots", a -> a.amount = IntegerArgumentType.getInteger(ctx, "amount"))))));
-		root.then(Commands.literal("coupons").then(players.get()
-				.then(Commands.literal("off").executes(ctx -> off(ctx, "coupons")))
-				.then(Commands.argument("worth", IntegerArgumentType.integer(1, 10_000)).then(Commands.argument("count", IntegerArgumentType.integer(1, 100))
+		root.then(Cmd.literal("coupons").then(players.get()
+				.then(Cmd.literal("off").executes(ctx -> off(ctx, "coupons")))
+				.then(Cmd.argument("worth", IntegerArgumentType.integer(1, 10_000)).then(Cmd.argument("count", IntegerArgumentType.integer(1, 100))
 						.executes(ctx -> run(ctx, "coupons", a -> {
 							a.level = IntegerArgumentType.getInteger(ctx, "worth");
 							a.amount = IntegerArgumentType.getInteger(ctx, "count");
 						}))))));
-		root.then(Commands.literal("pet").then(players.get()
-				.then(Commands.argument("pet", StringArgumentType.string())
-						.suggests((ctx, b) -> SharedSuggestionProvider.suggest(PetStore.settings().pets.stream().map(p -> p.name.contains(" ") ? "\"" + p.name + "\"" : p.name), b))
+		root.then(Cmd.literal("pet").then(players.get()
+				.then(Cmd.argument("pet", StringArgumentType.string())
+						.suggests((ctx, b) -> Cmd.suggest(PetStore.settings().pets.stream().map(p -> p.name.contains(" ") ? "\"" + p.name + "\"" : p.name), b))
 						.executes(ctx -> run(ctx, "pet", a -> a.target = StringArgumentType.getString(ctx, "pet")))
-						.then(Commands.literal("remove").executes(RewardActions::takePet)))));
+						.then(Cmd.literal("remove").executes(RewardActions::takePet)))));
 		// Rules with the trigger "Given with /reward give", by name.
-		root.then(Commands.literal("give").then(players.get()
-				.then(Commands.argument("rule", StringArgumentType.greedyString())
-						.suggests((ctx, b) -> SharedSuggestionProvider.suggest(RewardsControl.manualRules().stream().map(r -> r.name), b))
+		root.then(Cmd.literal("give").then(players.get()
+				.then(Cmd.argument("rule", StringArgumentType.greedyString())
+						.suggests((ctx, b) -> Cmd.suggest(RewardsControl.manualRules().stream().map(r -> r.name), b))
 						.executes(ctx -> {
 							String rule = StringArgumentType.getString(ctx, "rule");
 							MinecraftServer server = ctx.getSource().getServer();
@@ -238,7 +237,7 @@ public final class RewardActions {
 							}
 							return done;
 						}))));
-		root.then(Commands.literal("info").then(Commands.argument("player", GameProfileArgument.gameProfile()).executes(ctx -> {
+		root.then(Cmd.literal("info").then(Cmd.argument("player", GameProfileArgument.gameProfile()).executes(ctx -> {
 			for (NameAndId who : GameProfileArgument.getGameProfiles(ctx, "player")) {
 				List<String> lines = summary(who.id());
 				ctx.getSource().sendSuccess(() -> Component.literal(who.name() + ": " + (lines.isEmpty() ? "no rewards." : String.join(" · ", lines))), false);
@@ -248,11 +247,11 @@ public final class RewardActions {
 		d.register(root);
 
 		// The market's mailbox, also where game claims and others leave items.
-		d.register(Commands.literal("inbox").requires(Everyone.unless("nicecontrolcenter.inbox.use")).executes(ctx -> {
+		d.register(Cmd.literal("inbox").requires(Everyone.unless("nicecontrolcenter.inbox.use")).executes(ctx -> {
 			eu.explorerseden.nicecontrolcenter.market.MarketDialogs.openInbox(ctx.getSource().getPlayerOrException());
 			return 1;
 		}));
-		d.register(Commands.literal("perks").requires(Everyone.unless("nicecontrolcenter.perks.use")).executes(ctx -> {
+		d.register(Cmd.literal("perks").requires(Everyone.unless("nicecontrolcenter.perks.use")).executes(ctx -> {
 			ServerPlayer p = ctx.getSource().getPlayerOrException();
 			List<String> lines = summary(p.getUUID());
 			p.sendSystemMessage(Component.literal(lines.isEmpty() ? "You have no perks right now. They come as rewards." : "Your perks:\n• " + String.join("\n• ", lines))

@@ -25,16 +25,13 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
 import me.lucko.fabric.api.permissions.v0.Permissions;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -62,6 +59,8 @@ import eu.explorerseden.nicecontrolcenter.Json;
 import eu.explorerseden.nicecontrolcenter.NiceControlCenter;
 import eu.explorerseden.nicecontrolcenter.command.Everyone;
 import eu.explorerseden.nicecontrolcenter.rewards.RewardsControl;
+import eu.explorerseden.nicecontrolcenter.command.Cmd;
+import eu.explorerseden.nicecontrolcenter.compat.CommandTree;
 
 /**
  * Runs the mini-game arenas (see {@link Games}): stepping into an entrance, onto its start point or /game join starts a run, an
@@ -178,7 +177,7 @@ public final class GameRuntime {
 	}
 
 	public static void register() {
-		CommandRegistrationCallback.EVENT.register((d, access, env) -> commands(d));
+		CommandTree.onRegister(d -> commands(d));
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			modified = -1;
 			reload();
@@ -205,8 +204,9 @@ public final class GameRuntime {
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
 			if (entity instanceof ServerPlayer p && sessions.containsKey(p.getUUID())) end(p.level().getServer(), sessions.get(p.getUUID()), "You died: run over.", false);
 		});
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-			Session s = sessions.get(handler.player.getUUID());
+		ServerPlayerEvents.LEAVE.register(player -> {
+			MinecraftServer server = player.level().getServer();
+			Session s = sessions.get(player.getUUID());
 			if (s != null) end(server, s, null, false);
 		});
 	}
@@ -1131,11 +1131,11 @@ public final class GameRuntime {
 	// ---------------------------------------------------------------- commands
 
 	private static void commands(CommandDispatcher<CommandSourceStack> d) {
-		var arenaArg = (java.util.function.Supplier<com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String>>) () -> Commands.argument("arena", StringArgumentType.word())
-				.suggests((ctx, b) -> SharedSuggestionProvider.suggest(settings.arenas.stream().map(a -> a.name), b));
+		var arenaArg = (java.util.function.Supplier<com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String>>) () -> Cmd.argument("arena", StringArgumentType.word())
+				.suggests((ctx, b) -> Cmd.suggest(settings.arenas.stream().map(a -> a.name), b));
 		var admin = Permissions.require(PERMISSION, PermissionLevel.GAMEMASTERS);
-		d.register(Commands.literal("game").requires(Everyone.unless("nicecontrolcenter.games.use"))
-				.then(Commands.literal("join").then(arenaArg.get().executes(ctx -> {
+		d.register(Cmd.literal("game").requires(Everyone.unless("nicecontrolcenter.games.use"))
+				.then(Cmd.literal("join").then(arenaArg.get().executes(ctx -> {
 					ServerPlayer p = ctx.getSource().getPlayerOrException();
 					Arena a = arena(ctx);
 					if (a == null || !a.enabled) return fail(ctx, "There's no such game.");
@@ -1160,7 +1160,7 @@ public final class GameRuntime {
 					String err = start(ctx.getSource().getServer(), p, a);
 					return err == null ? 1 : fail(ctx, err);
 				})))
-				.then(Commands.literal("leave").executes(ctx -> {
+				.then(Cmd.literal("leave").executes(ctx -> {
 					ServerPlayer p = ctx.getSource().getPlayerOrException();
 					if (WaveRuntime.leave(ctx.getSource().getServer(), p)) return 1;
 					if (QuickRuntime.leave(ctx.getSource().getServer(), p)) return 1;
@@ -1169,7 +1169,7 @@ public final class GameRuntime {
 					end(ctx.getSource().getServer(), s, "You left the game.", false);
 					return 1;
 				}))
-				.then(Commands.literal("top").then(arenaArg.get().executes(ctx -> {
+				.then(Cmd.literal("top").then(arenaArg.get().executes(ctx -> {
 					Arena a = arena(ctx);
 					if (a == null) return fail(ctx, "There's no such game.");
 					List<Games.Score> list = top(a, 10);
@@ -1179,13 +1179,13 @@ public final class GameRuntime {
 					ctx.getSource().sendSuccess(() -> Words.lit(b.toString()).withStyle(ChatFormatting.GOLD), false);
 					return 1;
 				})))
-				.then(Commands.literal("list").executes(ctx -> {
+				.then(Cmd.literal("list").executes(ctx -> {
 					String names = settings.arenas.stream().filter(a -> a.enabled).map(a -> a.shown() + (a.shown().equals(a.name) ? "" : " (/game join " + a.name + ")") + " · " + a.type).reduce((x, y) -> x + ", " + y).orElse("none yet");
 					ctx.getSource().sendSuccess(() -> Words.lit("Games: " + names), false);
 					return 1;
 				}))
-				.then(Commands.literal("spawn").requires(admin)
-						.then(Commands.literal("set").executes(ctx -> {
+				.then(Cmd.literal("spawn").requires(admin)
+						.then(Cmd.literal("set").executes(ctx -> {
 							ServerPlayer p = ctx.getSource().getPlayerOrException();
 							reloadNow();
 							settings.hub = pos(p);
@@ -1193,7 +1193,7 @@ public final class GameRuntime {
 							ctx.getSource().sendSuccess(() -> Words.lit("Hub spawn set here: players who log out or die in game areas or in this dimension come back here."), true);
 							return 1;
 						}))
-						.then(Commands.literal("clear").executes(ctx -> {
+						.then(Cmd.literal("clear").executes(ctx -> {
 							reloadNow();
 							settings.hub = null;
 							saveSettings();
@@ -1201,8 +1201,8 @@ public final class GameRuntime {
 							return 1;
 						})))
 				// Arena pools (wave arenas): entrances that start whichever arena of the pool is free.
-				.then(Commands.literal("pool").requires(admin)
-						.then(Commands.literal("list").executes(ctx -> {
+				.then(Cmd.literal("pool").requires(admin)
+						.then(Cmd.literal("list").executes(ctx -> {
 							reloadNow();
 							if (settings.pools().isEmpty()) return fail(ctx, "No arena pools yet: /game edit <arena> pool <name>.");
 							for (String pool : settings.pools()) {
@@ -1212,15 +1212,15 @@ public final class GameRuntime {
 							}
 							return 1;
 						}))
-						.then(Commands.argument("pool", StringArgumentType.word()).suggests((ctx, b) -> SharedSuggestionProvider.suggest(settings.pools(), b))
-								.then(Commands.literal("entrance")
-										.then(Commands.literal("add").executes(ctx -> poolPad(ctx, "add")))
-										.then(Commands.literal("remove").executes(ctx -> poolPad(ctx, "remove")))
-										.then(Commands.literal("clear").executes(ctx -> poolPad(ctx, "clear"))))))
-				.then(Commands.literal("create").requires(admin)
-						.then(Commands.argument("type", StringArgumentType.word()).suggests((ctx, b) -> SharedSuggestionProvider.suggest(Games.TYPES, b))
-								.then(Commands.argument("name", StringArgumentType.word()).executes(GameRuntime::create))))
-				.then(Commands.literal("delete").requires(admin).then(arenaArg.get().executes(ctx -> {
+						.then(Cmd.argument("pool", StringArgumentType.word()).suggests((ctx, b) -> Cmd.suggest(settings.pools(), b))
+								.then(Cmd.literal("entrance")
+										.then(Cmd.literal("add").executes(ctx -> poolPad(ctx, "add")))
+										.then(Cmd.literal("remove").executes(ctx -> poolPad(ctx, "remove")))
+										.then(Cmd.literal("clear").executes(ctx -> poolPad(ctx, "clear"))))))
+				.then(Cmd.literal("create").requires(admin)
+						.then(Cmd.argument("type", StringArgumentType.word()).suggests((ctx, b) -> Cmd.suggest(Games.TYPES, b))
+								.then(Cmd.argument("name", StringArgumentType.word()).executes(GameRuntime::create))))
+				.then(Cmd.literal("delete").requires(admin).then(arenaArg.get().executes(ctx -> {
 					Arena a = arena(ctx);
 					if (a == null) return fail(ctx, "There's no such game.");
 					for (Session s : List.copyOf(sessions.values())) if (s.arena.id.equals(a.id)) end(ctx.getSource().getServer(), s, "This game was removed.", false);
@@ -1233,13 +1233,13 @@ public final class GameRuntime {
 				})))
 				// A Katters boss right here, to see it fight (gone again with /game boss clear, or the next restart).
 				// The weekly leaderboards turn now (as if it were Monday): places and rewards are given.
-				.then(Commands.literal("week").requires(admin).then(Commands.literal("end").executes(ctx -> {
+				.then(Cmd.literal("week").requires(admin).then(Cmd.literal("end").executes(ctx -> {
 					Weekly.turnNow(ctx.getSource().getServer());
 					ctx.getSource().sendSuccess(() -> Words.lit("The week is over: weekly places given, the boards start again."), true);
 					return 1;
 				})))
-				.then(Commands.literal("boss").requires(admin)
-						.then(Commands.literal("clear").executes(ctx -> {
+				.then(Cmd.literal("boss").requires(admin)
+						.then(Cmd.literal("clear").executes(ctx -> {
 							// Collected first: discarding while walking the level's entities can throw halfway.
 							List<net.minecraft.world.entity.Entity> found = new java.util.ArrayList<>();
 							for (ServerLevel l : ctx.getSource().getServer().getAllLevels()) {
@@ -1250,8 +1250,8 @@ public final class GameRuntime {
 							ctx.getSource().sendSuccess(() -> Words.lit(gone + " boss pieces taken away."), true);
 							return gone;
 						}))
-						.then(Commands.argument("boss", StringArgumentType.greedyString())
-								.suggests((ctx, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(eu.explorerseden.nicecontrolcenter.games.bosses.KatterBosses.all(), b)).executes(ctx -> {
+						.then(Cmd.argument("boss", StringArgumentType.greedyString())
+								.suggests((ctx, b) -> Cmd.suggest(eu.explorerseden.nicecontrolcenter.games.bosses.KatterBosses.all(), b)).executes(ctx -> {
 									String typed = StringArgumentType.getString(ctx, "boss");
 									String k = eu.explorerseden.nicecontrolcenter.games.bosses.KatterBosses.resolve(typed);
 									if (k == null) return fail(ctx, "No such boss: " + typed + " (" + String.join(", ", eu.explorerseden.nicecontrolcenter.games.bosses.KatterBosses.all()) + ").");
@@ -1262,7 +1262,7 @@ public final class GameRuntime {
 									ctx.getSource().sendSuccess(() -> Words.lit(eu.explorerseden.nicecontrolcenter.games.bosses.KatterBosses.title(k) + " is here. /game boss clear takes it away."), true);
 									return 1;
 								})))
-				.then(Commands.literal("try").requires(admin).then(arenaArg.get().executes(ctx -> {
+				.then(Cmd.literal("try").requires(admin).then(arenaArg.get().executes(ctx -> {
 					Arena a = arena(ctx);
 					if (a != null && Games.quick(a.type)) {
 						String err = QuickRuntime.trial(ctx.getSource().getServer(), a, ctx.getSource().getPlayerOrException());
@@ -1282,27 +1282,27 @@ public final class GameRuntime {
 					ctx.getSource().sendSuccess(() -> Words.lit(a.shown() + ": wave 1 comes in 3 seconds with nobody in it; it ends in 3 minutes."), true);
 					return 1;
 				})))
-				.then(Commands.literal("edit").requires(admin).then(arenaArg.get()
+				.then(Cmd.literal("edit").requires(admin).then(arenaArg.get()
 						// Wave arenas: where players appear, the fight box, mob spawns, spectator area, exit pads, kit.
-						.then(Commands.literal("spawn").executes(ctx -> edit(ctx, (a, p) -> {
+						.then(Cmd.literal("spawn").executes(ctx -> edit(ctx, (a, p) -> {
 							// The start point (where the round gathers) moves along when it was on the spawn (or the game has none apart).
 							boolean together = a.start == null || a.spawn == null || a.start.dim.equals(a.spawn.dim) && a.start.distanceSq(a.spawn) < 4;
 							a.spawn = pos(p);
 							if (together && (a.type.equals("waves") || Games.quick(a.type))) a.start = pos(p);
 							return "Players appear here (and come back here after dying).";
 						})))
-						.then(Commands.literal("corner1").executes(ctx -> corner(ctx, true))
-								.then(Commands.argument("pos", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos()).executes(ctx -> corner(ctx, true))))
-						.then(Commands.literal("corner2").executes(ctx -> corner(ctx, false))
-								.then(Commands.argument("pos", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos()).executes(ctx -> corner(ctx, false))))
-						.then(Commands.literal("mobspawn")
-								.then(Commands.literal("add").executes(ctx -> edit(ctx, (a, p) -> {
+						.then(Cmd.literal("corner1").executes(ctx -> corner(ctx, true))
+								.then(Cmd.argument("pos", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos()).executes(ctx -> corner(ctx, true))))
+						.then(Cmd.literal("corner2").executes(ctx -> corner(ctx, false))
+								.then(Cmd.argument("pos", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos()).executes(ctx -> corner(ctx, false))))
+						.then(Cmd.literal("mobspawn")
+								.then(Cmd.literal("add").executes(ctx -> edit(ctx, (a, p) -> {
 									a.mobSpawns.add(pos(p));
 									return "Mob spawn " + a.mobSpawns.size() + " added here (any mob; for one kind: mobspawn add melee|ranged|boss).";
 								}))
 										// For one kind of mob: melee, ranged (skeletons, pillagers…) or the boss.
-										.then(Commands.argument("kind", StringArgumentType.word())
-												.suggests((ctx, b) -> SharedSuggestionProvider.suggest(Games.SPAWN_KINDS, b))
+										.then(Cmd.argument("kind", StringArgumentType.word())
+												.suggests((ctx, b) -> Cmd.suggest(Games.SPAWN_KINDS, b))
 												.executes(ctx -> edit(ctx, (a, p) -> {
 													String kind = StringArgumentType.getString(ctx, "kind").toLowerCase(java.util.Locale.ROOT);
 													if (!Games.SPAWN_KINDS.contains(kind)) return "The kind is melee, ranged or boss.";
@@ -1312,42 +1312,42 @@ public final class GameRuntime {
 													long n = a.mobSpawns.stream().filter(x -> kind.equals(x.kind)).count();
 													return "Spawn for " + kind + " mobs added here (" + n + " for " + kind + ", " + a.mobSpawns.size() + " in all).";
 												}))))
-								.then(Commands.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
+								.then(Cmd.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
 									a.mobSpawns.clear();
 									return "Mob spawns cleared.";
 								}))
-										.then(Commands.argument("kind", StringArgumentType.word())
-												.suggests((ctx, b) -> SharedSuggestionProvider.suggest(java.util.stream.Stream.concat(Games.SPAWN_KINDS.stream(), java.util.stream.Stream.of("any")), b))
+										.then(Cmd.argument("kind", StringArgumentType.word())
+												.suggests((ctx, b) -> Cmd.suggest(java.util.stream.Stream.concat(Games.SPAWN_KINDS.stream(), java.util.stream.Stream.of("any")), b))
 												.executes(ctx -> edit(ctx, (a, p) -> {
 													String kind = StringArgumentType.getString(ctx, "kind").toLowerCase(java.util.Locale.ROOT);
 													int before = a.mobSpawns.size();
 													a.mobSpawns.removeIf(x -> kind.equals("any") ? x.kind == null || x.kind.isEmpty() : kind.equals(x.kind));
 													return (before - a.mobSpawns.size()) + " " + kind + " spawns removed.";
 												})))))
-						.then(Commands.literal("spectate").executes(ctx -> edit(ctx, (a, p) -> {
+						.then(Cmd.literal("spectate").executes(ctx -> edit(ctx, (a, p) -> {
 									a.spectate = pos(p);
 									return "Spectator area here (radius " + a.spectateRadius + "): " + spectateUse(a) + ".";
 								}))
-								.then(Commands.argument("radius", IntegerArgumentType.integer(2, 64)).executes(ctx -> edit(ctx, (a, p) -> {
+								.then(Cmd.argument("radius", IntegerArgumentType.integer(2, 64)).executes(ctx -> edit(ctx, (a, p) -> {
 									a.spectate = pos(p);
 									a.spectateRadius = IntegerArgumentType.getInteger(ctx, "radius");
 									return "Spectator area here (radius " + a.spectateRadius + "): " + spectateUse(a) + ".";
 								})))
 								// Or a box: two corners (looked at, given, or at their feet), height included.
-								.then(Commands.literal("corner1").executes(ctx -> spectateCorner(ctx, true))
-										.then(Commands.argument("pos", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos()).executes(ctx -> spectateCorner(ctx, true))))
-								.then(Commands.literal("corner2").executes(ctx -> spectateCorner(ctx, false))
-										.then(Commands.argument("pos", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos()).executes(ctx -> spectateCorner(ctx, false))))
+								.then(Cmd.literal("corner1").executes(ctx -> spectateCorner(ctx, true))
+										.then(Cmd.argument("pos", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos()).executes(ctx -> spectateCorner(ctx, true))))
+								.then(Cmd.literal("corner2").executes(ctx -> spectateCorner(ctx, false))
+										.then(Cmd.argument("pos", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos()).executes(ctx -> spectateCorner(ctx, false))))
 								// Optional spawn points inside it: players appear on a random one.
-								.then(Commands.literal("spawn")
-										.then(Commands.literal("add").executes(ctx -> edit(ctx, (a, p) -> {
+								.then(Cmd.literal("spawn")
+										.then(Cmd.literal("add").executes(ctx -> edit(ctx, (a, p) -> {
 											if (a.spectate == null) return "Set the spectator area first: /game edit " + a.name + " spectate.";
 											Games.Pos at = pos(p);
 											if (!at.dim.equals(a.spectate.dim)) return "Spectator spawns go in the spectator area's dimension.";
 											a.spectateSpawns.add(at);
 											return "Spectator spawn " + a.spectateSpawns.size() + " here: players appear on a random one" + (Games.inSpectate(a, at.dim, at.x, at.y, at.z, 0) ? "." : " (this one is outside the spectator area: they'd be put back in it).");
 										})))
-										.then(Commands.literal("remove").executes(ctx -> edit(ctx, (a, p) -> {
+										.then(Cmd.literal("remove").executes(ctx -> edit(ctx, (a, p) -> {
 											Games.Pos at = pos(p);
 											Games.Pos best = null;
 											for (Games.Pos s : a.spectateSpawns) if (s.dim.equals(at.dim) && (best == null || dist2(s, at) < dist2(best, at))) best = s;
@@ -1355,11 +1355,11 @@ public final class GameRuntime {
 											a.spectateSpawns.remove(best);
 											return "Spectator spawn removed (" + a.spectateSpawns.size() + " left" + (a.spectateSpawns.isEmpty() ? ": players appear on the spectator point again" : "") + ").";
 										})))
-										.then(Commands.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
+										.then(Cmd.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
 											a.spectateSpawns.clear();
 											return "No spectator spawns: players appear on the spectator point.";
 										}))))
-								.then(Commands.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
+								.then(Cmd.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
 									a.spectate = null;
 									a.spectateMin = null;
 									a.spectateMax = null;
@@ -1368,8 +1368,8 @@ public final class GameRuntime {
 										: "No spectator area: the dead watch a teammate, queued parties wait where they are.";
 								}))))
 						// Wave arenas: the arena pool it's in (pool entrances start a free arena of it).
-						.then(Commands.literal("pool").then(Commands.argument("pool", StringArgumentType.word())
-								.suggests((ctx, b) -> SharedSuggestionProvider.suggest(java.util.stream.Stream.concat(settings.pools().stream(), java.util.stream.Stream.of("none")), b))
+						.then(Cmd.literal("pool").then(Cmd.argument("pool", StringArgumentType.word())
+								.suggests((ctx, b) -> Cmd.suggest(java.util.stream.Stream.concat(settings.pools().stream(), java.util.stream.Stream.of("none")), b))
 								.executes(ctx -> edit(ctx, (a, p) -> {
 									if (!a.type.equals("waves")) return "Only wave arenas go into arena pools (nothing changed).";
 									String typed = StringArgumentType.getString(ctx, "pool");
@@ -1381,23 +1381,23 @@ public final class GameRuntime {
 									boolean pads = settings.poolPads.stream().anyMatch(x -> x.pool.equals(pool));
 									return "In the arena pool " + pool + " (" + n + " arena" + (n == 1 ? "" : "s") + ")." + (pads ? "" : " Its entrance: /game pool " + pool + " entrance add.");
 								}))))
-						.then(Commands.literal("exitpad")
-								.then(Commands.literal("add").executes(ctx -> edit(ctx, (a, p) -> {
+						.then(Cmd.literal("exitpad")
+								.then(Cmd.literal("add").executes(ctx -> edit(ctx, (a, p) -> {
 									a.exitPads.add(pos(p));
 									return "Exit pad " + a.exitPads.size() + " here: five seconds on it leaves the game.";
 								})))
-								.then(Commands.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
+								.then(Cmd.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
 									a.exitPads.clear();
 									return "Exit pads cleared.";
 								}))))
-						.then(Commands.literal("kit").executes(ctx -> edit(ctx, (a, p) -> {
+						.then(Cmd.literal("kit").executes(ctx -> edit(ctx, (a, p) -> {
 							a.kit = GameClaims.kitFrom(p);
 							a.moreKits = new ArrayList<>();
 							return "The kit is what you carry now (" + a.kit.size() + " stacks)" + ("own".equals(a.gear) ? "; it's handed out only with gear: kit (panel)." : ".")
 									+ " More kits to pick from at random: kit add.";
 						}))
 								// One more kit: each player gets one of them at random.
-								.then(Commands.literal("add").executes(ctx -> edit(ctx, (a, p) -> {
+								.then(Cmd.literal("add").executes(ctx -> edit(ctx, (a, p) -> {
 									List<String> taken = GameClaims.kitFrom(p);
 									if (taken.isEmpty()) return "Your inventory is empty: carry what the kit should hold first.";
 									if (a.kit == null || a.kit.isEmpty()) a.kit = taken;
@@ -1406,33 +1406,33 @@ public final class GameRuntime {
 									return n + (n == 1 ? " kit" : " kits") + " now; each player gets one of them at random"
 											+ ("own".equals(a.gear) ? " (only with gear: kit, in the panel)." : ".");
 								})))
-								.then(Commands.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
+								.then(Cmd.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
 									a.kit = new ArrayList<>();
 									a.moreKits = new ArrayList<>();
 									return "No kit now.";
 								}))))
-						.then(Commands.literal("start").executes(ctx -> edit(ctx, (a, p) -> {
+						.then(Cmd.literal("start").executes(ctx -> edit(ctx, (a, p) -> {
 							a.start = pos(p);
 							return "Start pad moved here.";
 						})))
-						.then(Commands.literal("finish").then(Commands.argument("radius", DoubleArgumentType.doubleArg(1, 30)).executes(ctx -> edit(ctx, (a, p) -> {
+						.then(Cmd.literal("finish").then(Cmd.argument("radius", DoubleArgumentType.doubleArg(1, 30)).executes(ctx -> edit(ctx, (a, p) -> {
 							a.finish = new Games.Point(p.getX(), p.getY(), p.getZ(), DoubleArgumentType.getDouble(ctx, "radius"));
 							return "Finish set here (radius " + a.finish.radius + ").";
 						}))))
-						.then(Commands.literal("checkpoint")
-								.then(Commands.literal("add").then(Commands.argument("radius", DoubleArgumentType.doubleArg(1, 30)).executes(ctx -> edit(ctx, (a, p) -> {
+						.then(Cmd.literal("checkpoint")
+								.then(Cmd.literal("add").then(Cmd.argument("radius", DoubleArgumentType.doubleArg(1, 30)).executes(ctx -> edit(ctx, (a, p) -> {
 									a.checkpoints.add(new Games.Point(p.getX(), p.getY(), p.getZ(), DoubleArgumentType.getDouble(ctx, "radius")));
 									return "Checkpoint " + a.checkpoints.size() + " added here.";
 								}))))
-								.then(Commands.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
+								.then(Cmd.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
 									a.checkpoints.clear();
 									return "Checkpoints cleared.";
 								}))))
-						.then(Commands.literal("size").then(Commands.argument("cells", IntegerArgumentType.integer(4, 256)).executes(ctx -> edit(ctx, (a, p) -> {
+						.then(Cmd.literal("size").then(Cmd.argument("cells", IntegerArgumentType.integer(4, 256)).executes(ctx -> edit(ctx, (a, p) -> {
 							a.size = IntegerArgumentType.getInteger(ctx, "cells");
 							return "Size " + a.size + ": /game edit " + a.name + " build makes it.";
 						}))))
-						.then(Commands.literal("build").executes(ctx -> edit(ctx, (a, p) -> {
+						.then(Cmd.literal("build").executes(ctx -> edit(ctx, (a, p) -> {
 							if (a.type.equals("colorfloor") && a.corner != null) {
 								QuickRuntime.previewGrid((ServerLevel) p.level(), a);
 								return "Grid built (each round lays it out again, colours shuffled).";
@@ -1443,7 +1443,7 @@ public final class GameRuntime {
 								return "Building the maze (" + w + " × " + w + " blocks)" + (w * w > 2048 * 20 ? ": it takes about " + Math.max(1, w * w / 2048 / 20) + " s." : ".");
 						})))
 						// Colour floor: the grid's corner at their feet (platforms go +X and +Z, the floor at this height).
-						.then(Commands.literal("grid").executes(ctx -> edit(ctx, (a, p) -> {
+						.then(Cmd.literal("grid").executes(ctx -> edit(ctx, (a, p) -> {
 							if (a.type.equals("moles")) {
 								Games.Pos at = pos(p);
 								a.corner = new Games.Pos(at.dim, Math.floor(at.x), Math.floor(at.y) - 1, Math.floor(at.z), 0);
@@ -1466,15 +1466,15 @@ public final class GameRuntime {
 							return "Grid built here: " + span + " × " + span + " blocks (+X and +Z, at the block under your feet). Keep the space below open: falling = out.";
 						})))
 						// Snowball gallery: lanes the mobs walk along.
-						.then(Commands.literal("lane")
-								.then(Commands.literal("add").executes(ctx -> edit(ctx, (a, p) -> {
+						.then(Cmd.literal("lane")
+								.then(Cmd.literal("add").executes(ctx -> edit(ctx, (a, p) -> {
 									if (!a.type.equals("gallery")) return "Only snowball galleries have lanes.";
 									Games.Lane l = new Games.Lane();
 									l.from = pos(p);
 									a.galleryLanes.add(l);
 									return "Lane " + a.galleryLanes.size() + " starts here. Walk to where it ends and type /game edit " + a.name + " lane end.";
 								})))
-								.then(Commands.literal("end").executes(ctx -> edit(ctx, (a, p) -> {
+								.then(Cmd.literal("end").executes(ctx -> edit(ctx, (a, p) -> {
 									Games.Lane open = a.galleryLanes.stream().filter(l -> l.to == null).reduce((x, y) -> y).orElse(null);
 									if (open == null) return "No lane waiting for its end: /game edit " + a.name + " lane add at its start first.";
 									Games.Pos here = pos(p);
@@ -1482,17 +1482,17 @@ public final class GameRuntime {
 									open.to = here;
 									return "Lane " + (a.galleryLanes.indexOf(open) + 1) + " ends here (" + Math.round(Math.sqrt(open.from.distanceSq(here))) + " blocks long). Mobs walk it from start to end.";
 								})))
-								.then(Commands.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
+								.then(Cmd.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
 									a.galleryLanes.clear();
 									return "All lanes removed.";
 								}))))
 						// Sulfur Billiards: the holes cubes are punched into (standing in the pit).
-						.then(Commands.literal("hole")
-								.then(Commands.literal("add").then(Commands.argument("points", IntegerArgumentType.integer(-1000, 1000))
+						.then(Cmd.literal("hole")
+								.then(Cmd.literal("add").then(Cmd.argument("points", IntegerArgumentType.integer(-1000, 1000))
 										.executes(ctx -> addHole(ctx, 0))
-										.then(Commands.argument("radius", IntegerArgumentType.integer(0, 2))
+										.then(Cmd.argument("radius", IntegerArgumentType.integer(0, 2))
 												.executes(ctx -> addHole(ctx, IntegerArgumentType.getInteger(ctx, "radius"))))))
-								.then(Commands.literal("remove").executes(ctx -> edit(ctx, (a, p) -> {
+								.then(Cmd.literal("remove").executes(ctx -> edit(ctx, (a, p) -> {
 									if (!a.type.equals("cubes")) return "Only Sulfur Billiards games have holes.";
 									Games.Pos here = pos(p);
 									Games.Hole near = null;
@@ -1503,12 +1503,12 @@ public final class GameRuntime {
 									a.cubeHoles.remove(near);
 									return "Hole at " + Math.round(near.pos.x) + ", " + Math.round(near.pos.y) + ", " + Math.round(near.pos.z) + " removed (" + a.cubeHoles.size() + " left).";
 								})))
-								.then(Commands.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
+								.then(Cmd.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
 									if (!a.type.equals("cubes")) return "Only Sulfur Billiards games have holes.";
 									a.cubeHoles.clear();
 									return "All holes removed.";
 								})))
-								.then(Commands.literal("list").executes(ctx -> edit(ctx, (a, p) -> {
+								.then(Cmd.literal("list").executes(ctx -> edit(ctx, (a, p) -> {
 									if (!a.type.equals("cubes")) return "Only Sulfur Billiards games have holes.";
 									if (a.cubeHoles.isEmpty()) return "No holes yet: /game edit " + a.name + " hole add <points> [radius], standing in the pit.";
 									StringBuilder b = new StringBuilder(a.cubeHoles.size() + (a.cubeHoles.size() == 1 ? " hole:" : " holes:"));
@@ -1520,8 +1520,8 @@ public final class GameRuntime {
 									return b.toString();
 								}))))
 						// Cauldron chef: supply chests, filled with what they hold now at each round.
-						.then(Commands.literal("station")
-								.then(Commands.literal("add").executes(ctx -> edit(ctx, (a, p) -> {
+						.then(Cmd.literal("station")
+								.then(Cmd.literal("add").executes(ctx -> edit(ctx, (a, p) -> {
 									if (!a.type.equals("chef")) return "Only cauldron chefs have supply chests.";
 									var hit = p.pick(6, 1f, false);
 									BlockPos at = hit instanceof net.minecraft.world.phys.BlockHitResult b && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK ? b.getBlockPos() : null;
@@ -1534,14 +1534,14 @@ public final class GameRuntime {
 									a.chefStations.add(st);
 									return "Supply chest " + a.chefStations.size() + " at " + at.toShortString() + ": filled with these " + st.items.size() + " stacks at each round (and every 30 seconds).";
 								})))
-								.then(Commands.literal("remove").executes(ctx -> edit(ctx, (a, p) -> {
+								.then(Cmd.literal("remove").executes(ctx -> edit(ctx, (a, p) -> {
 									var hit = p.pick(6, 1f, false);
 									if (!(hit instanceof net.minecraft.world.phys.BlockHitResult b) || hit.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK) return "Look at the supply chest; nothing changed.";
 									BlockPos at = b.getBlockPos();
 									boolean gone = a.chefStations.removeIf(st -> st.pos.dim.equals(dim(p)) && BlockPos.containing(st.pos.x, st.pos.y, st.pos.z).equals(at));
 									return gone ? "Not a supply chest any more (" + a.chefStations.size() + " left)." : "That isn't a supply chest.";
 								})))
-								.then(Commands.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
+								.then(Cmd.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
 									a.chefStations.clear();
 									return "All supply chests removed (the chests stay).";
 								}))))
@@ -1550,24 +1550,24 @@ public final class GameRuntime {
 						.then(points("watch", a -> a.watchEntrances, "Watch point", "stepping in takes players to the spectator area (/game edit … spectate)"))
 						.then(points("back", a -> a.exitPads, "Back point", "the way out of spectator areas and the like: to the game hub spawn (inside a wave game or quick round: 5 seconds on it leaves the game)"))
 						// What players see, spaces allowed (the one-word name stays for the commands).
-						.then(Commands.literal("title").then(Commands.argument("title", StringArgumentType.greedyString()).executes(ctx -> edit(ctx, (a, p) -> {
+						.then(Cmd.literal("title").then(Cmd.argument("title", StringArgumentType.greedyString()).executes(ctx -> edit(ctx, (a, p) -> {
 							String t = StringArgumentType.getString(ctx, "title").strip();
 							if (t.length() > 48) return "Up to 48 characters, please (nothing changed).";
 							a.title = t.equals(a.name) ? "" : t;
 							return "Players see it as \"" + a.shown() + "\" now; commands still use " + a.name + ".";
 						}))))
 						// Head hunts.
-						.then(Commands.literal("texture").then(Commands.argument("texture", StringArgumentType.greedyString()).executes(ctx -> edit(ctx, (a, p) -> {
+						.then(Cmd.literal("texture").then(Cmd.argument("texture", StringArgumentType.greedyString()).executes(ctx -> edit(ctx, (a, p) -> {
 							String t = StringArgumentType.getString(ctx, "texture").strip();
 							if (eu.explorerseden.nicecontrolcenter.Pets.texture(t) == null) return "That isn't a head texture: use a textures.minecraft.net URL, its hash, or the base64 value.";
 							a.headTexture = t;
 							return "Head skin set; heads already hidden take it within a few seconds. /game edit " + a.name + " headitem gives you heads to hide.";
 						}))))
-						.then(Commands.literal("headitem").executes(ctx -> headItem(ctx, 16))
-								.then(Commands.argument("count", IntegerArgumentType.integer(1, 64)).executes(ctx -> headItem(ctx, IntegerArgumentType.getInteger(ctx, "count")))))
-						.then(Commands.literal("head")
-								.then(Commands.literal("add").executes(ctx -> lookedAtHead(ctx, true)))
-								.then(Commands.literal("remove").executes(ctx -> lookedAtHead(ctx, false)))))));
+						.then(Cmd.literal("headitem").executes(ctx -> headItem(ctx, 16))
+								.then(Cmd.argument("count", IntegerArgumentType.integer(1, 64)).executes(ctx -> headItem(ctx, IntegerArgumentType.getInteger(ctx, "count")))))
+						.then(Cmd.literal("head")
+								.then(Cmd.literal("add").executes(ctx -> lookedAtHead(ctx, true)))
+								.then(Cmd.literal("remove").executes(ctx -> lookedAtHead(ctx, false)))))));
 	}
 
 	/** {player}, {game}, {score} in an arena's own lines and commands. */
@@ -1703,7 +1703,7 @@ public final class GameRuntime {
 			case "chef" -> "Players appear here (the spawn). Then: /game edit " + name + " corner1 / corner2 (the kitchen, height included), fill chests with ingredients and"
 					+ " /game edit " + name + " station add looking at each, and put an NPC there as the cook (its name goes in the panel). Orders are set in the panel.";
 			case "cubes" -> "Players appear here (the spawn). Then: /game edit " + name + " corner1 / corner2 (the field, height included), dig the pits and stand in each:"
-					+ " /game edit " + name + " hole add <points> [radius 0-2]; cubes roll out at the spawn or at /game edit " + name + " mobspawn add spots. Needs Minecraft 26.3. Try it with /game try " + name + ".";
+					+ " /game edit " + name + " hole add <points> [radius 0-2]; cubes roll out at the spawn or at /game edit " + name + " mobspawn add spots. Needs Minecraft 26.3 or newer. Try it with /game try " + name + ".";
 			case "lava" -> "Players appear here (the spawn, at the bottom). Then: /game edit " + name + " corner1 / corner2 (the tower or cave the lava fills, height included;"
 					+ " build it of blocks that don't burn). Try it with /game try " + name + ".";
 			case "heads" -> "Set the heads' skin: /game edit " + name + " texture <url or value>, then /game edit " + name + " headitem gives you heads to hide (placing one adds it)."
@@ -1765,12 +1765,12 @@ public final class GameRuntime {
 
 	/** add (here) | remove (the nearest within 5 blocks) | clear, for a list of points. */
 	private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> points(String word, java.util.function.Function<Arena, List<Games.Pos>> list, String label, String what) {
-		return Commands.literal(word)
-				.then(Commands.literal("add").executes(ctx -> edit(ctx, (a, p) -> {
+		return Cmd.literal(word)
+				.then(Cmd.literal("add").executes(ctx -> edit(ctx, (a, p) -> {
 					list.apply(a).add(pos(p));
 					return label + " " + list.apply(a).size() + " here: " + what + ".";
 				})))
-				.then(Commands.literal("remove").executes(ctx -> edit(ctx, (a, p) -> {
+				.then(Cmd.literal("remove").executes(ctx -> edit(ctx, (a, p) -> {
 					Games.Pos near = null;
 					double best = 25;
 					for (Games.Pos x : list.apply(a)) {
@@ -1785,7 +1785,7 @@ public final class GameRuntime {
 					list.apply(a).remove(near);
 					return label + " removed (" + list.apply(a).size() + " left).";
 				})))
-				.then(Commands.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
+				.then(Cmd.literal("clear").executes(ctx -> edit(ctx, (a, p) -> {
 					list.apply(a).clear();
 					return "All " + label.toLowerCase(Locale.ROOT) + "s removed.";
 				})));

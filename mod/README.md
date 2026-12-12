@@ -9,7 +9,7 @@ A web dashboard for Fabric servers that shows what's causing lag and why, with c
 | | |
 | --- | --- |
 | **Type** | Fabric mod, server side only (players don't need it) |
-| **Minecraft** | 26.1, 26.1.1, 26.1.2, 26.2, 26.3 |
+| **Minecraft** | 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4 |
 | **Requires** | Fabric Loader 0.19.5+, Fabric API, Java 25 |
 | **Optional** | [Mod Menu](https://modrinth.com/mod/modmenu) (settings screen in singleplayer), LuckPerms or another Fabric permissions mod |
 | **Works with** | Dedicated servers, singleplayer worlds, the [Nice Control Center Panel](../panel/SETUP.md) (Docker) |
@@ -27,7 +27,7 @@ A web dashboard for Fabric servers that shows what's causing lag and why, with c
 
 ## Installation
 
-1. Download the jar for your Minecraft version from the [latest release](https://github.com/Explorers-Eden/Nice-Control-Center/releases/latest). There is one jar per version: `…-mc26.3.jar`, `…-mc26.2.jar` and `…-mc26.1.jar` (the last one covers 26.1, 26.1.1 and 26.1.2).
+1. Download the jar for your Minecraft version from the [latest release](https://github.com/Explorers-Eden/Nice-Control-Center/releases/latest). There is one jar per version: `…-mc26.4.jar`, `…-mc26.3.jar`, `…-mc26.2.jar` and `…-mc26.1.jar` (the last one covers 26.1, 26.1.1 and 26.1.2).
 2. Put it into the server's `mods/` folder together with [Fabric API](https://modrinth.com/mod/fabric-api).
 3. Start the server. The mod creates `config/nicecontrolcenter.json` and starts monitoring right away.
 
@@ -401,6 +401,6 @@ cd mod
 ./gradlew build
 ```
 
-Requires JDK 25. The jar ends up in `mod/build/libs/`. Builds for Minecraft 26.3 by default; use `./gradlew build -Pmc_target=26.2` (or `26.1`) for older versions. Versions per target are in `versions/<target>.properties`, version-specific classes in `src/mc/<target>/java`.
+Requires JDK 25. The jar ends up in `mod/build/libs/`. Builds for Minecraft 26.4 by default; use `./gradlew build -Pmc_target=26.3` (or `26.2`, `26.1`) for older versions. Versions per target are in `versions/<target>.properties`, version-specific classes in `src/mc/<target>/java`.
 
 GitHub Actions (`.github/workflows/ci.yml`) builds on every push and pull request touching `mod/`. On `main` it also publishes a release: version info comes from `tools/release_infos.yml`, release notes from `changelog.log`. To release, raise `Version number` and `Version subtitle` in `tools/release_infos.yml` and add your changes to `changelog.log`.

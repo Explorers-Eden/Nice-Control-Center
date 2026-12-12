@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import eu.explorerseden.nicecontrolcenter.compat.CommandTree;
 
 /**
  * Every command the server knows, for the panel's Commands page: who may use it (the lowest operator
@@ -31,7 +32,7 @@ final class CommandList {
 	}
 
 	static Map<String, Object> build(MinecraftServer server) {
-		CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
+		CommandDispatcher<CommandSourceStack> dispatcher = CommandTree.dispatcher(server);
 		CommandSourceStack[] sources = new CommandSourceStack[LEVELS.length];
 		for (int i = 0; i < LEVELS.length; i++) sources[i] = server.createCommandSourceStack().withPermission(LevelBasedPermissionSet.forLevel(LEVELS[i]));
 		CommandSourceStack top = sources[LEVELS.length - 1];
@@ -87,8 +88,9 @@ final class CommandList {
 	}
 
 	/** The node a fabric-permissions-api check carries ("nicecontrolcenter.command.web"), read from the check itself. */
-	private static String permissionNode(Predicate<CommandSourceStack> requirement) {
-		if (requirement == null) return null;
+	private static String permissionNode(Predicate<CommandSourceStack> check) {
+		if (check == null) return null;
+		Predicate<?> requirement = CommandTree.written(check);
 		Class<?> type = requirement.getClass();
 		if (!type.getName().contains("permissions")) return null;
 		try {
@@ -125,7 +127,7 @@ final class CommandList {
 	/** The mod whose classes hold the command's code (the first one found in the tree). */
 	private static ModInfo owner(CommandNode<CommandSourceStack> node, Map<String, ModInfo> cache) {
 		String host = host(node, 0);
-		if (host == null) host = hostOf(node.getRequirement());
+		if (host == null) host = hostOf(CommandTree.written(node.getRequirement()));
 		if (host == null) return new ModInfo("unknown", "Other");
 		if (host.startsWith("net.minecraft.")) return new ModInfo("minecraft", "Minecraft");
 		String path = host.replace('.', '/') + ".class";

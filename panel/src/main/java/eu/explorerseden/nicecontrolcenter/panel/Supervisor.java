@@ -351,6 +351,9 @@ public final class Supervisor {
 						if (process == p && state == State.STARTING) {
 							state = State.RUNNING;
 							runningSince = System.currentTimeMillis();
+						} else if (process == p && state == State.STOPPING) {
+							// Stopped while starting: 26.4 can turn console commands away until now.
+							send("stop");
 						}
 					}
 				} else if (STOP_COMMAND.matcher(line).find()) {

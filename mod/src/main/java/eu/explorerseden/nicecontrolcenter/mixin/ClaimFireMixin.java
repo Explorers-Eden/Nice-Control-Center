@@ -25,9 +25,16 @@ public abstract class ClaimFireMixin {
 		if (!ClaimProtection.fireAllowed(level, pos)) ci.cancel();
 	}
 
-	@WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerLevel;setBlockAndUpdate(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Z"))
+	@WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerLevel;setBlockAndUpdate(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Z"), require = 0)
 	private boolean nicecontrolcenter$noSpreading(ServerLevel level, BlockPos pos, BlockState state, Operation<Boolean> original) {
 		if (!ClaimProtection.fireAllowed(level, pos)) return false;
 		return original.call(level, pos, state);
+	}
+
+	// 26.1 and 26.2 (the first setBlock there is the fire's own age).
+	@WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerLevel;setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Z", ordinal = 1), require = 0)
+	private boolean nicecontrolcenter$noSpreadingOld(ServerLevel level, BlockPos pos, BlockState state, int flags, Operation<Boolean> original) {
+		if (!ClaimProtection.fireAllowed(level, pos)) return false;
+		return original.call(level, pos, state, flags);
 	}
 }

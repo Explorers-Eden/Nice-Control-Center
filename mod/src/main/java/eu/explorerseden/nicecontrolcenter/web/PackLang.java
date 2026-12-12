@@ -4,9 +4,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import eu.explorerseden.nicecontrolcenter.NiceControlCenter;
+import eu.explorerseden.nicecontrolcenter.compat.Texts;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
@@ -19,7 +19,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -102,10 +101,7 @@ public final class PackLang {
 		if (c.getContents() instanceof TranslatableContents tr && !Language.getInstance().has(tr.getKey()) && texts.containsKey(tr.getKey())) {
 			format(texts.get(tr.getKey()), tr.getArgs(), out);
 		} else {
-			c.getContents().visit((FormattedText.ContentConsumer<Object>) s -> {
-				out.append(s);
-				return Optional.empty();
-			});
+			Texts.own(c, out::append);
 		}
 		for (Component sibling : c.getSiblings()) append(sibling, out);
 	}

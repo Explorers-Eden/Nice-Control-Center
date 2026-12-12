@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
@@ -40,10 +40,10 @@ public final class ClaimTitles {
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			if (server.getTickCount() % 10 == 0) tick(server);
 		});
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-			handler.player.removeTag(TAG);
-			inside.remove(handler.player.getUUID());
-			greeted.remove(handler.player.getUUID());
+		ServerPlayerEvents.LEAVE.register(player -> {
+			player.removeTag(TAG);
+			inside.remove(player.getUUID());
+			greeted.remove(player.getUUID());
 		});
 	}
 

@@ -112,7 +112,7 @@ final class IronTyrantFight extends BossFight {
 		later(44, () -> {
 			if (d != null) d.discard();
 			level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.COBBLESTONE.defaultBlockState()), spot.x, spot.y + 0.5, spot.z, 40, 0.8, 0.3, 0.8, 0.1);
-			sound(spot, SoundEvents.STONE_BREAK, 2, 0.6f);
+			sound(spot, snd("block.stone.break"), 2, 0.6f);
 			for (ServerPlayer p : near(spot, 2)) p.hurtServer(level, level.damageSources().mobAttack(tyrant), 8);
 		});
 	}

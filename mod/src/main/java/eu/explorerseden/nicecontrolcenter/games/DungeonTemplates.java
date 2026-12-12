@@ -35,6 +35,7 @@ import net.minecraft.world.phys.AABB;
 
 import eu.explorerseden.nicecontrolcenter.Dungeons;
 import eu.explorerseden.nicecontrolcenter.NiceControlCenter;
+import eu.explorerseden.nicecontrolcenter.compat.Templates;
 
 /**
  * A dungeon's blocks: saved as pieces of 16 × 16 columns (as high as the box between its corners), each a structure file with its
@@ -78,10 +79,9 @@ public final class DungeonTemplates {
 		List<Dungeons.Connector> connectors = new ArrayList<>();
 		for (int dx = 0; dx < sx; dx += Dungeons.PIECE) {
 			for (int dz = 0; dz < sz; dz += Dungeons.PIECE) {
-				StructureTemplate t = new StructureTemplate();
 				Vec3i size = new Vec3i(Math.min(Dungeons.PIECE, sx - dx), sy, Math.min(Dungeons.PIECE, sz - dz));
 				// Structure voids stay out, so the copy keeps the void around them.
-				t.fillFromWorld(level, min.offset(dx, 0, dz), size, true, List.of(Blocks.STRUCTURE_VOID));
+				StructureTemplate t = Templates.copy(level, min.offset(dx, 0, dz), size, List.of(Blocks.STRUCTURE_VOID));
 				scan(t, dx, dz, markers, connectors);
 				tags.add(t.save(new CompoundTag()));
 				where.add(new int[] {dx, dz});
@@ -171,8 +171,7 @@ public final class DungeonTemplates {
 		BlockPos min = new BlockPos(Math.min(a.getX(), b.getX()), Math.min(a.getY(), b.getY()), Math.min(a.getZ(), b.getZ()));
 		BlockPos max = new BlockPos(Math.max(a.getX(), b.getX()), Math.max(a.getY(), b.getY()), Math.max(a.getZ(), b.getZ()));
 		Vec3i size = new Vec3i(max.getX() - min.getX() + 1, max.getY() - min.getY() + 1, max.getZ() - min.getZ() + 1);
-		StructureTemplate t = new StructureTemplate();
-		t.fillFromWorld(level, min, size, true, List.of(Blocks.STRUCTURE_VOID));
+		StructureTemplate t = Templates.copy(level, min, size, List.of(Blocks.STRUCTURE_VOID));
 		List<Dungeons.Marker> markers = new ArrayList<>();
 		List<Dungeons.Connector> connectors = new ArrayList<>();
 		scan(t, 0, 0, markers, connectors);
@@ -203,8 +202,7 @@ public final class DungeonTemplates {
 	static StructureTemplate readRoom(MinecraftServer server, String name) {
 		Path f = roomFile(server, name);
 		try {
-			StructureTemplate t = new StructureTemplate();
-			t.load(server.registryAccess().lookupOrThrow(Registries.BLOCK), NbtIo.readCompressed(f, NbtAccounter.unlimitedHeap()));
+			StructureTemplate t = Templates.read(server.registryAccess().lookupOrThrow(Registries.BLOCK), NbtIo.readCompressed(f, NbtAccounter.unlimitedHeap()));
 			return t;
 		} catch (IOException | RuntimeException e) {
 			throw new IllegalStateException("The room " + name + " can't be read: " + e.getMessage(), e);
@@ -270,8 +268,7 @@ public final class DungeonTemplates {
 			try (Stream<Path> files = Files.list(folder)) {
 				for (Path f : files.filter(x -> x.getFileName().toString().endsWith(".nbt")).sorted().toList()) {
 					String[] xz = f.getFileName().toString().replace(".nbt", "").split("_");
-					StructureTemplate t = new StructureTemplate();
-					t.load(blocks, NbtIo.readCompressed(f, NbtAccounter.unlimitedHeap()));
+					StructureTemplate t = Templates.read(blocks, NbtIo.readCompressed(f, NbtAccounter.unlimitedHeap()));
 					out.add(new Piece(Integer.parseInt(xz[0]), Integer.parseInt(xz[1]), t));
 				}
 			} catch (IOException | RuntimeException e) {

@@ -151,7 +151,7 @@ final class HarvestKeeperFight extends BossFight {
 					push(v, new Vec3(random.nextGaussian() * 0.4, 0.4, random.nextGaussian() * 0.4));
 				});
 			}
-			sound(at, SoundEvents.GRASS_BREAK, 2, 0.6f);
+			sound(at, snd("block.grass.break"), 2, 0.6f);
 		}
 		// Another helper every 20 s (four at most).
 		if (ticks % 400 == 300 && helpers.size() < 4) {

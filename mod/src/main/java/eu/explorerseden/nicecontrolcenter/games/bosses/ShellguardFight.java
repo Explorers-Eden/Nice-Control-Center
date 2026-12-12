@@ -160,7 +160,7 @@ final class ShellguardFight extends BossFight {
 		if (ticks % 320 == 220) {
 			Vec3 spot = Vec3.atBottomCenterOf(groundAt(p.position()));
 			level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.DIRT.defaultBlockState()), at.x, at.y + 0.5, at.z, 40, 1, 0.5, 1, 0.1);
-			sound(at, SoundEvents.ROOTED_DIRT_BREAK, 2, 0.6f);
+			sound(at, snd("block.rooted_dirt.break"), 2, 0.6f);
 			effect(shell, MobEffects.INVISIBILITY, 40, 0);
 			burrowUntil = ticks + 40;
 			for (int t = 0; t < 40; t += 5) later(t, () -> telegraph(spot, 2, new BlockParticleOption(ParticleTypes.BLOCK, Blocks.DIRT.defaultBlockState())));

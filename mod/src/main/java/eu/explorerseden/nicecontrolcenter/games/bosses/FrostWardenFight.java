@@ -13,6 +13,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.core.particles.ItemParticleOption;
+import net.minecraft.world.item.Items;
 
 /**
  * The Frost Warden (NCC): a giant stray. A freezing aura slows those close by, icicles fall where a ring of frost
@@ -101,8 +103,8 @@ final class FrostWardenFight extends BossFight {
 		});
 		later(42, () -> {
 			if (d != null) d.discard();
-			level.sendParticles(ParticleTypes.ITEM_SNOWBALL, spot.x, spot.y + 0.5, spot.z, 25, 0.6, 0.3, 0.6, 0.1);
-			sound(spot, SoundEvents.GLASS_BREAK, 1, 1.4f);
+			level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, Items.SNOWBALL), spot.x, spot.y + 0.5, spot.z, 25, 0.6, 0.3, 0.6, 0.1);
+			sound(spot, snd("block.glass.break"), 1, 1.4f);
 			for (ServerPlayer p : near(spot, 1.6)) {
 				p.hurtServer(level, level.damageSources().mobAttack(warden), 7);
 				effect(p, MobEffects.SLOWNESS, 60, 1);
@@ -113,6 +115,6 @@ final class FrostWardenFight extends BossFight {
 	/** Powder snow under the player's feet for 8 seconds. */
 	private void powderSnow(BlockPos at) {
 		for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) tempBlock(at.offset(dx, 0, dz), Blocks.POWDER_SNOW.defaultBlockState(), 160);
-		sound(Vec3.atCenterOf(at), SoundEvents.POWDER_SNOW_PLACE, 1, 0.8f);
+		sound(Vec3.atCenterOf(at), snd("block.powder_snow.place"), 1, 0.8f);
 	}
 }

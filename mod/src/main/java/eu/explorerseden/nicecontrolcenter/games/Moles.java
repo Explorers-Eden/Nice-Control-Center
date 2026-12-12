@@ -37,6 +37,7 @@ import eu.explorerseden.nicecontrolcenter.Games;
 import eu.explorerseden.nicecontrolcenter.Games.Arena;
 import eu.explorerseden.nicecontrolcenter.Pets;
 import eu.explorerseden.nicecontrolcenter.log.ConsoleRunner;
+import eu.explorerseden.nicecontrolcenter.core.Snd;
 
 /**
  * Whack-a-mole (quick round "moles"): a grid of holes (moleSize × moleSize, moleGap apart, from the corner set with
@@ -188,7 +189,7 @@ public final class Moles {
 		// The lamp under it lights up while the head is up.
 		lamp(level, at.below(), true);
 		level.sendParticles(ParticleTypes.POOF, at.getX() + 0.5, at.getY() + 0.1, at.getZ() + 0.5, 4, 0.2, 0.05, 0.2, 0.01);
-		level.playSound(null, at, SoundEvents.ROOTED_DIRT_BREAK, SoundSource.BLOCKS, 0.6f, 1.4f);
+		level.playSound(null, at, Snd.of("block.rooted_dirt.break"), SoundSource.BLOCKS, 0.6f, 1.4f);
 	}
 
 	/** A head goes back down (hit or not). */

@@ -28,7 +28,7 @@ public final class Trophies {
 			Map.entry("ncc:frost_warden", Items.SKELETON_SKULL), Map.entry("ncc:bone_architect", Items.SKELETON_SKULL),
 			Map.entry("ncc:creeper_king", Items.CREEPER_HEAD), Map.entry("ncc:piglin_warlord", Items.PIGLIN_HEAD),
 			Map.entry("ncc:rotting_giant", Items.ZOMBIE_HEAD), Map.entry("ncc:drowned_admiral", Items.ZOMBIE_HEAD),
-			Map.entry("minecraft:zombie", Items.ZOMBIE_HEAD), Map.entry("minecraft:husk", Items.ZOMBIE_HEAD), Map.entry("minecraft:drowned", Items.ZOMBIE_HEAD),
+			Map.entry("minecraft:zombie", Items.ZOMBIE_HEAD), Map.entry("minecraft:husk", Items.ZOMBIE_HEAD), Map.entry("minecraft:drowned", Items.ZOMBIE_HEAD), Map.entry("minecraft:frostbite", Items.ZOMBIE_HEAD),
 			Map.entry("minecraft:skeleton", Items.SKELETON_SKULL), Map.entry("minecraft:stray", Items.SKELETON_SKULL), Map.entry("minecraft:bogged", Items.SKELETON_SKULL),
 			Map.entry("minecraft:wither_skeleton", Items.WITHER_SKELETON_SKULL), Map.entry("minecraft:wither", Items.WITHER_SKELETON_SKULL),
 			Map.entry("minecraft:creeper", Items.CREEPER_HEAD), Map.entry("minecraft:piglin", Items.PIGLIN_HEAD), Map.entry("minecraft:piglin_brute", Items.PIGLIN_HEAD),

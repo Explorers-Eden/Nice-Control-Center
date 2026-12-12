@@ -25,6 +25,7 @@ import net.minecraft.world.phys.Vec3;
 import eu.explorerseden.nicecontrolcenter.Games;
 import eu.explorerseden.nicecontrolcenter.Games.Arena;
 import eu.explorerseden.nicecontrolcenter.claims.GameClaims;
+import net.minecraft.core.particles.ItemParticleOption;
 
 /**
  * Snowball gallery (quick round "gallery"): mobs from the pool walk along the lanes (set in game), one after another
@@ -146,7 +147,7 @@ final class Gallery {
 			QuickRuntime.add(r, p, points, null);
 			if (points >= 0) {
 				level.sendParticles(ParticleTypes.POOF, c.x, c.y, c.z, 10, 0.3, 0.3, 0.3, 0.05);
-				level.sendParticles(ParticleTypes.ITEM_SNOWBALL, c.x, c.y, c.z, 8, 0.3, 0.3, 0.3, 0.1);
+				level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, Items.SNOWBALL), c.x, c.y, c.z, 8, 0.3, 0.3, 0.3, 0.1);
 				QuickRuntime.ding(p, SoundEvents.ARROW_HIT_PLAYER, 0.8f, 1.2f + Math.min(0.6f, points * 0.1f));
 			} else {
 				level.sendParticles(ParticleTypes.ANGRY_VILLAGER, c.x, c.y, c.z, 4, 0.3, 0.3, 0.3, 0);

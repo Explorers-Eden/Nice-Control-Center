@@ -44,6 +44,7 @@ import eu.explorerseden.nicecontrolcenter.NiceControlCenter;
 import eu.explorerseden.nicecontrolcenter.Pets;
 import eu.explorerseden.nicecontrolcenter.log.ConsoleRunner;
 import eu.explorerseden.nicecontrolcenter.rewards.RewardsControl;
+import eu.explorerseden.nicecontrolcenter.core.Snd;
 
 /**
  * Head hunts (Games type "heads"): player heads hidden around the world, all with the hunt's own skin. Players
@@ -183,7 +184,7 @@ public final class HeadHunt {
 			// The every-few-heads reward too, when the last one is also such a head.
 			if (a.rewardEvery > 0 && n % a.rewardEvery == 0) commands(server, a.everyCommands, a, p, n, total);
 			RewardsControl.fireGame(server, "gameFinished", p, a.name, n, false);
-			level.playSound(null, pos, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 1f, 1f);
+			level.playSound(null, pos, Snd.of("ui.toast.challenge_complete"), SoundSource.PLAYERS, 1f, 1f);
 			NiceControlCenter.LOGGER.info("Games: {} found all {} heads of {}", p.getGameProfile().name(), total, a.name);
 		}
 	}

@@ -69,7 +69,7 @@ jobs:
       fail-fast: false
       matrix:
         # Same list as Meta Data -> Versions in mod/tools/release_infos.yml.
-        mc: ["26.3", "26.2", "26.1"]
+        mc: ["26.4", "26.3", "26.2", "26.1"]
     env:
       MC_TARGET: ${{ matrix.mc }}
     defaults:
@@ -124,7 +124,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        mc: ["26.3", "26.2", "26.1"]
+        mc: ["26.4", "26.3", "26.2", "26.1"]
     env:
       MC_TARGET: ${{ matrix.mc }}
     permissions:

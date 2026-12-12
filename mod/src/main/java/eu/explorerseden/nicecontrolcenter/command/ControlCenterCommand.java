@@ -13,7 +13,6 @@ import com.mojang.brigadier.context.CommandContext;
 
 import me.lucko.fabric.api.permissions.v0.Permissions;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
@@ -60,25 +59,25 @@ public final class ControlCenterCommand {
 
 	public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
 		// For every player: answer an admin privately (nothing goes to public chat).
-		dispatcher.register(Commands.literal("nccreply")
+		dispatcher.register(Cmd.literal("nccreply")
 				.requires(source -> source.getPlayer() != null)
-				.then(Commands.argument("message", StringArgumentType.greedyString())
+				.then(Cmd.argument("message", StringArgumentType.greedyString())
 						.executes(ctx -> reply(ctx, StringArgumentType.getString(ctx, "message")))));
 		var root = dispatcher.register(build("nicecontrolcenter"));
-		dispatcher.register(Commands.literal("ncc")
+		dispatcher.register(Cmd.literal("ncc")
 				.requires(ControlCenterCommand::anyNode)
 				.executes(ctx -> status(ctx, 1))
 				.redirect(root));
 	}
 
 	private static LiteralArgumentBuilder<CommandSourceStack> build(String name) {
-		return Commands.literal(name)
+		return Cmd.literal(name)
 				.requires(ControlCenterCommand::anyNode)
 				.executes(ctx -> canStatus(ctx.getSource()) ? status(ctx, 1) : help(ctx))
-				.then(Commands.literal("status")
+				.then(Cmd.literal("status")
 						.requires(ControlCenterCommand::canStatus)
 						.executes(ctx -> status(ctx, 1))
-						.then(Commands.argument("minutes", IntegerArgumentType.integer(1, 60))
+						.then(Cmd.argument("minutes", IntegerArgumentType.integer(1, 60))
 								.executes(ctx -> status(ctx, IntegerArgumentType.getInteger(ctx, "minutes")))))
 				.then(top("datapacks", ControlCenterCommand::packLines))
 				.then(top("functions", ControlCenterCommand::functionLines))
@@ -87,67 +86,67 @@ public final class ControlCenterCommand {
 				.then(top("blockentities", b -> typeLines(Views.blockEntities(b))))
 				.then(top("chunks", ControlCenterCommand::chunkLines))
 				.then(top("phases", ControlCenterCommand::phaseLines))
-				.then(Commands.literal("bloat")
+				.then(Cmd.literal("bloat")
 						.requires(ControlCenterCommand::canStatus)
 						.executes(ControlCenterCommand::bloat))
-				.then(Commands.literal("heap")
+				.then(Cmd.literal("heap")
 						.requires(Permissions.require(PERMISSION_MONITOR, DEFAULT_LEVEL))
 						.executes(ctx -> heap(ctx, null))
-						.then(Commands.literal("dump").executes(ControlCenterCommand::heapDump))
-						.then(Commands.argument("class", StringArgumentType.greedyString())
+						.then(Cmd.literal("dump").executes(ControlCenterCommand::heapDump))
+						.then(Cmd.argument("class", StringArgumentType.greedyString())
 								.executes(ctx -> heap(ctx, StringArgumentType.getString(ctx, "class")))))
-				.then(Commands.literal("bossbar")
+				.then(Cmd.literal("bossbar")
 						.requires(ControlCenterCommand::canStatus)
 						.executes(ControlCenterCommand::bossbar))
-				.then(Commands.literal("monitor")
+				.then(Cmd.literal("monitor")
 						.requires(Permissions.require(PERMISSION_MONITOR, DEFAULT_LEVEL))
 						.executes(ControlCenterCommand::monitorStatus)
-						.then(Commands.literal("on").executes(ctx -> monitor(ctx, true)))
-						.then(Commands.literal("off").executes(ctx -> monitor(ctx, false))))
-				.then(Commands.literal("web")
+						.then(Cmd.literal("on").executes(ctx -> monitor(ctx, true)))
+						.then(Cmd.literal("off").executes(ctx -> monitor(ctx, false))))
+				.then(Cmd.literal("web")
 						.requires(Permissions.require(PERMISSION_WEB, DEFAULT_LEVEL))
 						.executes(ControlCenterCommand::web)
-						.then(Commands.literal("regen").executes(ControlCenterCommand::regen))
-						.then(Commands.literal("port")
-								.then(Commands.argument("port", IntegerArgumentType.integer(1, 65535))
+						.then(Cmd.literal("regen").executes(ControlCenterCommand::regen))
+						.then(Cmd.literal("port")
+								.then(Cmd.argument("port", IntegerArgumentType.integer(1, 65535))
 										.executes(ctx -> port(ctx, IntegerArgumentType.getInteger(ctx, "port"))))))
-				.then(Commands.literal("updates")
+				.then(Cmd.literal("updates")
 						.requires(Permissions.require(PERMISSION_UPDATES, DEFAULT_LEVEL))
 						.executes(ControlCenterCommand::updates)
-						.then(Commands.literal("check").executes(ControlCenterCommand::updatesCheck))
-						.then(Commands.literal("webhook")
+						.then(Cmd.literal("check").executes(ControlCenterCommand::updatesCheck))
+						.then(Cmd.literal("webhook")
 								.executes(ctx -> updatesWebhook(ctx, false))
-								.then(Commands.literal("regen").executes(ctx -> updatesWebhook(ctx, true))))
-						.then(Commands.literal("skip")
-								.then(Commands.argument("entry", StringArgumentType.greedyString())
+								.then(Cmd.literal("regen").executes(ctx -> updatesWebhook(ctx, true))))
+						.then(Cmd.literal("skip")
+								.then(Cmd.argument("entry", StringArgumentType.greedyString())
 										.suggests((ctx, builder) -> {
 											UpdateManager.entries().forEach(e -> builder.suggest(e.key));
 											return builder.buildFuture();
 										})
 										.executes(ctx -> updatesSkip(ctx, StringArgumentType.getString(ctx, "entry")))))
-						.then(Commands.literal("rollback")
+						.then(Cmd.literal("rollback")
 								.executes(ctx -> updatesRollback(ctx, null))
-								.then(Commands.argument("backup", StringArgumentType.word())
+								.then(Cmd.argument("backup", StringArgumentType.word())
 										.suggests((ctx, builder) -> {
 											UpdateManager.backups().forEach(b -> builder.suggest(b.id()));
 											return builder.buildFuture();
 										})
 										.executes(ctx -> updatesRollback(ctx, StringArgumentType.getString(ctx, "backup"))))))
-				.then(Commands.literal("record")
+				.then(Cmd.literal("record")
 						.requires(Permissions.require(PERMISSION_RECORD, DEFAULT_LEVEL))
 						.executes(ControlCenterCommand::recordStatus)
-						.then(Commands.literal("start")
+						.then(Cmd.literal("start")
 								.executes(ctx -> recordStart(ctx, 60))
-								.then(Commands.argument("minutes", IntegerArgumentType.integer(1, 24 * 60))
+								.then(Cmd.argument("minutes", IntegerArgumentType.integer(1, 24 * 60))
 										.executes(ctx -> recordStart(ctx, IntegerArgumentType.getInteger(ctx, "minutes")))))
-						.then(Commands.literal("stop").executes(ControlCenterCommand::recordStop))
-						.then(Commands.literal("status").executes(ControlCenterCommand::recordStatus)));
+						.then(Cmd.literal("stop").executes(ControlCenterCommand::recordStop))
+						.then(Cmd.literal("status").executes(ControlCenterCommand::recordStatus)));
 	}
 
 	private static LiteralArgumentBuilder<CommandSourceStack> top(String what, Function<Breakdown, List<Component>> lines) {
-		return Commands.literal("top").requires(ControlCenterCommand::canStatus).then(Commands.literal(what)
+		return Cmd.literal("top").requires(ControlCenterCommand::canStatus).then(Cmd.literal(what)
 				.executes(ctx -> showTop(ctx, what, 1, lines))
-				.then(Commands.argument("minutes", IntegerArgumentType.integer(1, 60))
+				.then(Cmd.argument("minutes", IntegerArgumentType.integer(1, 60))
 						.executes(ctx -> showTop(ctx, what, IntegerArgumentType.getInteger(ctx, "minutes"), lines))));
 	}
 

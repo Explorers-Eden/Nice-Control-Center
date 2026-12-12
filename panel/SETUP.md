@@ -19,7 +19,7 @@ The image `niceron/nicecontrolcenter:latest` is rebuilt on every change to `main
 
 The panel runs the Fabric server in the server folder. To bring in an existing one:
 
-1. Get the Fabric server launcher from [fabricmc.net/use/server](https://fabricmc.net/use/server). It's a jar named like `fabric-server-mc.26.3-loader.0.19.5-launcher.1.1.0.jar`.
+1. Get the Fabric server launcher from [fabricmc.net/use/server](https://fabricmc.net/use/server). It's a jar named like `fabric-server-mc.26.4-loader.0.20.1-launcher.1.1.0.jar`.
 2. Put it in the server volume, together with your `mods/`, `config/`, world and `server.properties` if you're moving an existing server. The easiest way is to bind-mount a host folder instead of the named volume:
    ```yaml
    volumes:

@@ -1,6 +1,6 @@
 # Sulfur Billiards
 
-Sulfur cubes holding a block roll around a field. Punch them into the holes: whoever hit a cube last scores the hole's points times the cube's. Needs Minecraft 26.3.
+Sulfur cubes holding a block roll around a field. Punch them into the holes: whoever hit a cube last scores the hole's points times the cube's. Needs Minecraft 26.3 or newer.
 
 ## Set it up
 
@@ -19,7 +19,7 @@ Sulfur cubes holding a block roll around a field. Punch them into the holes: who
 - **Cubes**: one per line, `block=points wN`. The block the cube holds decides how it rolls, `wN` how often it comes, below 0 costs points:
   - dirt, clay, mud, grass: rolls normally
   - planks, logs: bouncy
-  - blue ice, packed ice, snow block: slides far
+  - blue ice, packed ice, snow block: slides far (from 26.4 on, blue ice also freezes water it rolls over)
   - wool: light and floaty
   - soul sand, soul soil: heavy
   - honeycomb block: sticky

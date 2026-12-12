@@ -3,6 +3,7 @@ package eu.explorerseden.nicecontrolcenter.claims;
 import eu.explorerseden.nicecontrolcenter.Claims;
 import eu.explorerseden.nicecontrolcenter.Claims.Claim;
 import eu.explorerseden.nicecontrolcenter.NiceControlCenter;
+import eu.explorerseden.nicecontrolcenter.compat.CommandTree;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
@@ -61,7 +62,7 @@ public final class ClaimStore {
 	public static void register() {
 		ClaimProtection.register();
 		ClaimTitles.register();
-		net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register((dispatcher, access, env) -> ClaimCommand.register(dispatcher));
+		CommandTree.onRegister(dispatcher -> ClaimCommand.register(dispatcher));
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STARTED.register(ClaimStore::load);
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPING.register(s -> stop());
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(s -> {
@@ -71,13 +72,12 @@ public final class ClaimStore {
 			ClaimVisuals.tick(s);
 			ClaimPlaytime.tick(s);
 		});
-		net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((handler, sender, s) -> {
+		net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.JOIN.register(player -> {
 			if (ClaimStore.server == null) return;
-			ClaimMode.joined(handler.player);
-			ClaimPlaytime.joined(handler.player);
+			ClaimMode.joined(player);
+			ClaimPlaytime.joined(player);
 		});
-		net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register((handler, s) -> {
-			var p = handler.player;
+		net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.LEAVE.register(p -> {
 			if (ClaimStore.server != null && ClaimMode.active(p)) ClaimMode.exit(p, null);
 			ClaimPlaytime.left(p);
 			ClaimVisuals.forget(p.getUUID());

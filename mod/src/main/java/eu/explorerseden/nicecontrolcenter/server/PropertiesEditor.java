@@ -82,6 +82,7 @@ public final class PropertiesEditor {
 		bool("hide-online-players", "Players & access", "Don't show online player names in the server list.");
 		bool("enable-code-of-conduct", "Players & access", "Show a code of conduct to players when they join.");
 		text("bug-report-link", "Players & access", "Link shown on the client's bug report screen.");
+		text("status-contact-details", "Players & access", "How to reach the server's owners, sent with the server list entry. Empty = nothing.");
 		bool("log-ips", "Players & access", "Write player IP addresses to the log.");
 		bool("broadcast-console-to-ops", "Players & access", "Show console command output to online operators.");
 		number("chat-spam-threshold-seconds", "Players & access", "Seconds of chat allowed before a spam kick.", 0, 3600);
@@ -90,12 +91,15 @@ public final class PropertiesEditor {
 		text("server-ip", "Network", "Address to listen on. Empty = all.");
 		number("server-port", "Network", "Port players connect to.", 1, 65535);
 		bool("enable-status", "Network", "Answer server list pings.");
+		bool("enable-legacy-status", "Network", "Also answer server list pings from before Minecraft 1.7.");
 		bool("enable-query", "Network", "Answer GameSpy4 queries (for server lists and tools).");
 		number("query.port", "Network", "Port for queries.", 1, 65535);
 		number("network-compression-threshold", "Network", "Packets bigger than this many bytes are compressed. -1 = off.", -1, 1048576);
 		number("rate-limit", "Network", "Kick players sending more packets per second than this. 0 = no limit.", 0, 100000);
 		bool("accepts-transfers", "Network", "Accept players transferred from another server.");
 		bool("use-native-transport", "Network", "Use the faster Linux network code when available.");
+		text("allowed-connection-ids", "Network", "Only let in connections whose address carries one of these ids (abc@play.example.com), separated by commas. Empty = everyone.");
+		number("key-rotation-period-seconds", "Network", "Seconds until the keys for new connections are made anew. 0 = new ones for every connection.", 0, Integer.MAX_VALUE);
 		number("status-heartbeat-interval", "Network", "Seconds between status heartbeats. 0 = off.", 0, 100000);
 
 		bool("require-resource-pack", "Resource pack", "Kick players who decline the resource pack.");

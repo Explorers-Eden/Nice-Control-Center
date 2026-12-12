@@ -195,7 +195,7 @@ final class TheronFight extends BossFight {
 		// A quarter of its health, also when a wave gave it more.
 		if (ravager != null) ravager.setHealth(ravager.getMaxHealth() / 4);
 		if (orb != null) orb.discard();
-		sound(at, SoundEvents.AMETHYST_CLUSTER_BREAK, 20, 1);
+		sound(at, snd("block.amethyst_cluster.break"), 20, 1);
 		sound(at, SoundEvents.RAVAGER_ROAR, 30, 1);
 		say(at, 30, line("Magus Theron the Betrayer", "NOOOOOOOOOOOOOOOO"));
 		say(at, 30, line("Magus Theron the Betrayer", "You will never get me alive!"));

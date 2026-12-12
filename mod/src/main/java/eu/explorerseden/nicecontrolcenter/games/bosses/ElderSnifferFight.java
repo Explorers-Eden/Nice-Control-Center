@@ -98,7 +98,7 @@ final class ElderSnifferFight extends BossFight {
 					BlockPos b = groundAt(mid.add(side.scale(i)).add(0, 2, 0));
 					tempBlock(b, Blocks.SWEET_BERRY_BUSH.defaultBlockState().setValue(SweetBerryBushBlock.AGE, 3), 200, true);
 				}
-				sound(mid, SoundEvents.SWEET_BERRY_BUSH_PLACE, 2, 0.7f);
+				sound(mid, snd("block.sweet_berry_bush.place"), 2, 0.7f);
 			}
 		}
 		// An ancient seed turret every 20 s (up to two): it spits at players until broken.

@@ -19,13 +19,13 @@ import eu.explorerseden.nicecontrolcenter.tweaks.Spawners;
 @Mixin(BlockItem.class)
 public abstract class SpawnerPlaceMixin {
 	/** Ours carry the spawner data in their custom data (see {@link Spawners}); older ones still in the block entity data. */
-	@WrapOperation(method = "updateCustomBlockEntityTag", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;get(Lnet/minecraft/core/component/DataComponentType;)Ljava/lang/Object;"))
+	@WrapOperation(method = "updateCustomBlockEntityTag(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/item/ItemStack;)Z", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;get(Lnet/minecraft/core/component/DataComponentType;)Ljava/lang/Object;"))
 	private static Object nicecontrolcenter$storedData(ItemStack stack, DataComponentType<?> type, Operation<Object> original) {
 		Object data = original.call(stack, type);
 		return data == null && type == DataComponents.BLOCK_ENTITY_DATA ? Spawners.storedData(stack) : data;
 	}
 
-	@WrapOperation(method = "updateCustomBlockEntityTag", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/entity/BlockEntityType;onlyOpCanSetNbt()Z"))
+	@WrapOperation(method = "updateCustomBlockEntityTag(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/item/ItemStack;)Z", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/entity/BlockEntityType;onlyOpCanSetNbt()Z"))
 	private static boolean nicecontrolcenter$ownSpawners(BlockEntityType<?> type, Operation<Boolean> original, @Local(argsOnly = true) ItemStack stack) {
 		if (Spawners.marked(stack)) return false;
 		return original.call(type);

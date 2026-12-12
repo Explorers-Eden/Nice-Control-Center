@@ -22,17 +22,13 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
 import me.lucko.fabric.api.permissions.v0.Permissions;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -65,6 +61,9 @@ import eu.explorerseden.nicecontrolcenter.command.Everyone;
 import eu.explorerseden.nicecontrolcenter.core.AsyncFiles;
 import eu.explorerseden.nicecontrolcenter.log.ConsoleRunner;
 import eu.explorerseden.nicecontrolcenter.rewards.RewardsControl;
+import eu.explorerseden.nicecontrolcenter.command.Cmd;
+import eu.explorerseden.nicecontrolcenter.compat.CommandTree;
+import eu.explorerseden.nicecontrolcenter.core.Snd;
 
 /**
  * Runs the dungeons: the leader of a party (or a player on their own) standing on a pad gets a random dungeon from
@@ -399,7 +398,7 @@ public final class DungeonRuntime {
 
 	public static void register() {
 		Parties.register();
-		CommandRegistrationCallback.EVENT.register((d, access, env) -> commands(d));
+		CommandTree.onRegister(d -> commands(d));
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			modified = -1;
 			reload();
@@ -451,18 +450,20 @@ public final class DungeonRuntime {
 		ServerPlayerEvents.AFTER_RESPAWN.register((old, now, alive) -> {
 			if (!alive) respawned(now.level().getServer(), now);
 		});
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-			ServerPlayer p = handler.player;
+		// (The connection's own leave and join events are no good for moving players: the first can come on a network
+		// thread, the second before the player is in the world. Either leaves a double behind or crashes the server.)
+		ServerPlayerEvents.LEAVE.register(p -> {
+			MinecraftServer server = p.level().getServer();
 			Run r = playing.get(p.getUUID());
 			if (r != null) out(server, r, p, null, true);
 			else if (inDungeonDimension(p)) sendBack(server, p);
 			onPad.remove(p.getUUID());
 		});
 		// Logged in inside the dungeon dimension without a run (a crash, a removed run): out at once.
-		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> server.execute(() -> {
-			ServerPlayer p = handler.player;
+		ServerPlayerEvents.JOIN.register(p -> {
+			MinecraftServer server = p.level().getServer();
 			if (inDungeonDimension(p) && !playing.containsKey(p.getUUID())) sendBack(server, p);
-		}));
+		});
 	}
 
 	/** Reads the file again right now (not up to 5 s late): commands change what the panel saved last, not an older copy. */
@@ -1396,7 +1397,7 @@ public final class DungeonRuntime {
 				commands(server, r.dungeon.exitCommands, r, p);
 				cooldown.put(id, System.currentTimeMillis() + GameRuntime.WAIT_AFTER);
 			}
-			if (r.cleared) p.level().playSound(null, p.blockPosition(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 0.8f, 1f);
+			if (r.cleared) p.level().playSound(null, p.blockPosition(), Snd.of("ui.toast.challenge_complete"), SoundSource.PLAYERS, 0.8f, 1f);
 		}
 		r.state = State.ENDING;
 		if (r.bar != null) r.bar.removeAllPlayers();
@@ -1531,21 +1532,21 @@ public final class DungeonRuntime {
 	private static void tree(CommandDispatcher<CommandSourceStack> d, boolean rogue) {
 		String cmd = rogue ? "/rogue" : "/dungeon";
 		var admin = Permissions.require(PERMISSION, PermissionLevel.GAMEMASTERS);
-		var dungeonArg = (java.util.function.Supplier<com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String>>) () -> Commands.argument("name", StringArgumentType.word())
-				.suggests((ctx, b) -> SharedSuggestionProvider.suggest(settings.dungeons(rogue).stream().map(x -> x.name), b));
-		var roomArg = (java.util.function.Supplier<com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String>>) () -> Commands.argument("name", StringArgumentType.word())
-				.suggests((ctx, b) -> SharedSuggestionProvider.suggest(settings.rooms(rogue).stream().map(x -> x.name), b));
-		var groupArg = (java.util.function.Supplier<com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String>>) () -> Commands.argument("group", StringArgumentType.word())
-				.suggests((ctx, b) -> SharedSuggestionProvider.suggest(settings.groups(rogue).stream().map(g -> g.name), b));
-		var blockPos = (java.util.function.Function<String, com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, net.minecraft.commands.arguments.coordinates.Coordinates>>) n -> Commands.argument(n, net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos());
-		var poolArg = (java.util.function.Supplier<com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String>>) () -> Commands.argument("pool", StringArgumentType.word())
-				.suggests((ctx, b) -> SharedSuggestionProvider.suggest(settings.pools(rogue), b));
+		var dungeonArg = (java.util.function.Supplier<com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String>>) () -> Cmd.argument("name", StringArgumentType.word())
+				.suggests((ctx, b) -> Cmd.suggest(settings.dungeons(rogue).stream().map(x -> x.name), b));
+		var roomArg = (java.util.function.Supplier<com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String>>) () -> Cmd.argument("name", StringArgumentType.word())
+				.suggests((ctx, b) -> Cmd.suggest(settings.rooms(rogue).stream().map(x -> x.name), b));
+		var groupArg = (java.util.function.Supplier<com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String>>) () -> Cmd.argument("group", StringArgumentType.word())
+				.suggests((ctx, b) -> Cmd.suggest(settings.groups(rogue).stream().map(g -> g.name), b));
+		var blockPos = (java.util.function.Function<String, com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, net.minecraft.commands.arguments.coordinates.Coordinates>>) n -> Cmd.argument(n, net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos());
+		var poolArg = (java.util.function.Supplier<com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String>>) () -> Cmd.argument("pool", StringArgumentType.word())
+				.suggests((ctx, b) -> Cmd.suggest(settings.pools(rogue), b));
 		java.util.function.Predicate<CommandSourceStack> use = Everyone.unless(rogue ? "nicecontrolcenter.rogue.use" : "nicecontrolcenter.dungeons.use");
-		var root = Commands.literal(rogue ? "rogue" : "dungeon").requires(src -> {
+		var root = Cmd.literal(rogue ? "rogue" : "dungeon").requires(src -> {
 			reloadNow();
 			return use.test(src);
 		});
-		root.then(Commands.literal("leave").executes(ctx -> {
+		root.then(Cmd.literal("leave").executes(ctx -> {
 			ServerPlayer p = ctx.getSource().getPlayerOrException();
 			Run r = playing.get(p.getUUID());
 			if (r == null) return fail(ctx, "You're not in a " + what(rogue) + ".");
@@ -1553,26 +1554,26 @@ public final class DungeonRuntime {
 			return 1;
 		}));
 		if (rogue) {
-			root.then(Commands.literal("boon").executes(ctx -> {
+			root.then(Cmd.literal("boon").executes(ctx -> {
 				ServerPlayer p = ctx.getSource().getPlayerOrException();
 				Run r = playing.get(p.getUUID());
 				if (r == null || r.rogue == null || !r.rogue.offers.containsKey(p.getUUID())) return fail(ctx, "You have no boon to choose right now.");
 				RogueBoons.menu(r, p, null);
 				return 1;
 			}));
-			root.then(Commands.literal("shop").executes(ctx -> {
+			root.then(Cmd.literal("shop").executes(ctx -> {
 				ServerPlayer p = ctx.getSource().getPlayerOrException();
 				Run r = playing.get(p.getUUID());
 				if (r == null || r.rogue == null || !"shop".equals(r.rogue.type) || r.out.contains(p.getUUID())) return fail(ctx, "The shop is only in a rogue run's shop room.");
 				RogueBoons.shop(r, p, null);
 				return 1;
 			}));
-			root.then(Commands.literal("unlocks").executes(ctx -> {
+			root.then(Cmd.literal("unlocks").executes(ctx -> {
 				RogueBoons.unlocksMenu(ctx.getSource().getPlayerOrException(), null);
 				return 1;
 			}));
 		}
-		root.then(Commands.literal("list").executes(ctx -> {
+		root.then(Cmd.literal("list").executes(ctx -> {
 			StringBuilder b = new StringBuilder();
 			for (String pool : settings.pools(rogue)) {
 				List<String> names = settings.dungeons(rogue).stream().filter(x -> x.pool.equals(pool)).map(x -> x.name + (x.enabled && ready(x) ? "" : " (off)")).toList();
@@ -1582,7 +1583,7 @@ public final class DungeonRuntime {
 			ctx.getSource().sendSuccess(() -> Words.lit((rogue ? "Rogue Runs pools:" : "Dungeon pools:") + (b.isEmpty() ? " none yet." : b)).withStyle(ChatFormatting.LIGHT_PURPLE), false);
 			return 1;
 		}));
-		root.then(Commands.literal("top").then(dungeonArg.get().executes(ctx -> {
+		root.then(Cmd.literal("top").then(dungeonArg.get().executes(ctx -> {
 			Dungeon x = settings.dungeon(StringArgumentType.getString(ctx, "name"), rogue);
 			if (x == null) return fail(ctx, "There's no such " + what(rogue) + ".");
 			Map<String, Dungeons.Best> board = scores.getOrDefault(x.id, Map.of());
@@ -1595,10 +1596,10 @@ public final class DungeonRuntime {
 			return 1;
 		})));
 		if (rogue) {
-			root.then(Commands.literal("create").requires(admin).then(Commands.argument("name", StringArgumentType.word()).executes(ctx -> rogueCreate(ctx, "default"))
+			root.then(Cmd.literal("create").requires(admin).then(Cmd.argument("name", StringArgumentType.word()).executes(ctx -> rogueCreate(ctx, "default"))
 					.then(poolArg.get().executes(ctx -> rogueCreate(ctx, StringArgumentType.getString(ctx, "pool"))))));
-			root.then(Commands.literal("pick").requires(admin).then(Commands.argument("slot", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0))
-					.then(Commands.argument("door", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1)).executes(ctx -> {
+			root.then(Cmd.literal("pick").requires(admin).then(Cmd.argument("slot", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0))
+					.then(Cmd.argument("door", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1)).executes(ctx -> {
 						Run r = slots.get(com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "slot"));
 						if (r == null || r.state != State.RUNNING || r.rogue == null) return fail(ctx, "No rogue run going in that slot.");
 						String err = RogueRuns.chooseNumber(ctx.getSource().getServer(), r, com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "door"));
@@ -1607,22 +1608,22 @@ public final class DungeonRuntime {
 						return 1;
 					}))));
 		} else {
-			root.then(Commands.literal("create").requires(admin).then(Commands.argument("name", StringArgumentType.word()).executes(DungeonRuntime::corner1)
-					.then(Commands.argument("pos", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos()).executes(DungeonRuntime::corner1))));
-			root.then(Commands.literal("save").requires(admin).then(dungeonArg.get().executes(DungeonRuntime::save)
-					.then(Commands.argument("from", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos())
-							.then(Commands.argument("to", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos()).executes(DungeonRuntime::save)))));
+			root.then(Cmd.literal("create").requires(admin).then(Cmd.argument("name", StringArgumentType.word()).executes(DungeonRuntime::corner1)
+					.then(Cmd.argument("pos", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos()).executes(DungeonRuntime::corner1))));
+			root.then(Cmd.literal("save").requires(admin).then(dungeonArg.get().executes(DungeonRuntime::save)
+					.then(Cmd.argument("from", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos())
+							.then(Cmd.argument("to", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos()).executes(DungeonRuntime::save)))));
 		}
-		root.then(Commands.literal("corner2").requires(admin).executes(DungeonRuntime::corner2)
-				.then(Commands.argument("pos", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos()).executes(DungeonRuntime::corner2)));
-		root.then(Commands.literal("room").requires(admin)
-				.then(Commands.literal("create").then(Commands.argument("name", StringArgumentType.word()).executes(ctx -> roomCorner1(ctx, rogue))
+		root.then(Cmd.literal("corner2").requires(admin).executes(DungeonRuntime::corner2)
+				.then(Cmd.argument("pos", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos()).executes(DungeonRuntime::corner2)));
+		root.then(Cmd.literal("room").requires(admin)
+				.then(Cmd.literal("create").then(Cmd.argument("name", StringArgumentType.word()).executes(ctx -> roomCorner1(ctx, rogue))
 						.then(blockPos.apply("pos").executes(ctx -> roomCorner1(ctx, rogue)))))
-				.then(Commands.literal("save").then(roomArg.get().executes(ctx -> saveRoom(ctx, rogue))
+				.then(Cmd.literal("save").then(roomArg.get().executes(ctx -> saveRoom(ctx, rogue))
 						.then(groupArg.get().executes(ctx -> saveRoom(ctx, rogue)))
 						.then(blockPos.apply("from").then(blockPos.apply("to").executes(ctx -> saveRoom(ctx, rogue))
 								.then(groupArg.get().executes(ctx -> saveRoom(ctx, rogue)))))))
-				.then(Commands.literal("group").then(roomArg.get().then(groupArg.get().executes(ctx -> {
+				.then(Cmd.literal("group").then(roomArg.get().then(groupArg.get().executes(ctx -> {
 					Dungeons.Room x = settings.room(StringArgumentType.getString(ctx, "name"), rogue);
 					if (x == null) return fail(ctx, "There's no such " + (rogue ? "rogue room" : "room") + ".");
 					String g = Dungeons.pool(StringArgumentType.getString(ctx, "group"));
@@ -1633,7 +1634,7 @@ public final class DungeonRuntime {
 					ctx.getSource().sendSuccess(() -> Words.lit(x.name + (in ? " left the group " : " is in the group ") + g + " (groups: " + (x.groups.isEmpty() ? "none" : String.join(", ", x.groups)) + ")."), true);
 					return 1;
 				}))))
-				.then(Commands.literal("weight").then(roomArg.get().then(Commands.argument("weight", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 100)).executes(ctx -> {
+				.then(Cmd.literal("weight").then(roomArg.get().then(Cmd.argument("weight", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 100)).executes(ctx -> {
 					Dungeons.Room x = settings.room(StringArgumentType.getString(ctx, "name"), rogue);
 					if (x == null) return fail(ctx, "There's no such " + (rogue ? "rogue room" : "room") + ".");
 					x.weight = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "weight");
@@ -1641,7 +1642,7 @@ public final class DungeonRuntime {
 					ctx.getSource().sendSuccess(() -> Words.lit(x.name + " has the weight " + x.weight + " now."), true);
 					return 1;
 				}))))
-				.then(Commands.literal("delete").then(roomArg.get().executes(ctx -> {
+				.then(Cmd.literal("delete").then(roomArg.get().executes(ctx -> {
 					Dungeons.Room x = settings.room(StringArgumentType.getString(ctx, "name"), rogue);
 					if (x == null) return fail(ctx, "There's no such " + (rogue ? "rogue room" : "room") + ".");
 					settings.rooms.remove(x);
@@ -1651,7 +1652,7 @@ public final class DungeonRuntime {
 					ctx.getSource().sendSuccess(() -> Words.lit("Removed the room " + x.name + "."), true);
 					return 1;
 				})))
-				.then(Commands.literal("list").executes(ctx -> {
+				.then(Cmd.literal("list").executes(ctx -> {
 					StringBuilder b = new StringBuilder();
 					for (Dungeons.Group g : settings.groups(rogue)) {
 						List<String> names = settings.roomsIn(g.name, rogue).stream().map(x -> x.name + " (" + x.weight + (x.enabled ? "" : ", off") + ")").toList();
@@ -1662,24 +1663,24 @@ public final class DungeonRuntime {
 					ctx.getSource().sendSuccess(() -> Words.lit((rogue ? "Rogue room groups:" : "Room groups:") + (b.isEmpty() ? " none yet." : b)).withStyle(ChatFormatting.LIGHT_PURPLE), false);
 					return 1;
 				})));
-		var tool = Commands.literal("tool").requires(admin)
-				.then(Commands.literal("marker").then(Commands.argument("text", StringArgumentType.greedyString())
-						.suggests((ctx, b) -> SharedSuggestionProvider.suggest(rogue ? List.of("start", "door", "spawn", "shop", "mob:zombie x3", "boss:") : List.of("start", "exit", "checkpoint", "mob:zombie x3", "boss:"), b)).executes(ctx -> {
+		var tool = Cmd.literal("tool").requires(admin)
+				.then(Cmd.literal("marker").then(Cmd.argument("text", StringArgumentType.greedyString())
+						.suggests((ctx, b) -> Cmd.suggest(rogue ? List.of("start", "door", "spawn", "shop", "mob:zombie x3", "boss:") : List.of("start", "exit", "checkpoint", "mob:zombie x3", "boss:"), b)).executes(ctx -> {
 							String text = StringArgumentType.getString(ctx, "text").strip();
 							return tool(ctx, "minecraft:structure_block", "id:\"minecraft:structure_block\",mode:\"DATA\",metadata:" + snbt(text), "Marker: " + text,
 									rogue ? "A rogue room marker (data structure block)" : "A dungeon marker (data structure block)");
 						})));
 		if (!rogue) {
-			tool.then(Commands.literal("door").then(Commands.argument("door", StringArgumentType.word()).executes(ctx -> {
+			tool.then(Cmd.literal("door").then(Cmd.argument("door", StringArgumentType.word()).executes(ctx -> {
 				String door = jigsawId(StringArgumentType.getString(ctx, "door"));
 				return tool(ctx, "minecraft:jigsaw", "id:\"minecraft:jigsaw\",name:" + snbt(door) + ",target:" + snbt(door) + ",pool:\"minecraft:empty\",final_state:\"minecraft:air\",joint:\"rollable\"",
 						"Room door: " + door.replace("minecraft:", ""), "Where this room joins a spot; face it out of the room");
 			})))
-					.then(Commands.literal("spot").then(groupArg.get().then(Commands.argument("door", StringArgumentType.word()).executes(ctx -> spotTool(ctx, "minecraft:air"))
-							.then(Commands.argument("turns_into", StringArgumentType.greedyString()).executes(ctx -> spotTool(ctx, StringArgumentType.getString(ctx, "turns_into").strip()))))));
+					.then(Cmd.literal("spot").then(groupArg.get().then(Cmd.argument("door", StringArgumentType.word()).executes(ctx -> spotTool(ctx, "minecraft:air"))
+							.then(Cmd.argument("turns_into", StringArgumentType.greedyString()).executes(ctx -> spotTool(ctx, StringArgumentType.getString(ctx, "turns_into").strip()))))));
 		}
 		root.then(tool);
-		root.then(Commands.literal("kit").requires(admin).then(dungeonArg.get().executes(ctx -> {
+		root.then(Cmd.literal("kit").requires(admin).then(dungeonArg.get().executes(ctx -> {
 			ServerPlayer p = ctx.getSource().getPlayerOrException();
 			Dungeon x = settings.dungeon(StringArgumentType.getString(ctx, "name"), rogue);
 			if (x == null) return fail(ctx, "There's no such " + what(rogue) + ".");
@@ -1691,7 +1692,7 @@ public final class DungeonRuntime {
 			return 1;
 		})
 				// One more kit: each player gets one of them at random.
-				.then(Commands.literal("add").executes(ctx -> {
+				.then(Cmd.literal("add").executes(ctx -> {
 					ServerPlayer p = ctx.getSource().getPlayerOrException();
 					Dungeon x = settings.dungeon(StringArgumentType.getString(ctx, "name"), rogue);
 					if (x == null) return fail(ctx, "There's no such " + what(rogue) + ".");
@@ -1704,7 +1705,7 @@ public final class DungeonRuntime {
 					ctx.getSource().sendSuccess(() -> Words.lit(x.name + " has " + n + (n == 1 ? " kit" : " kits") + " now; each player gets one of them at random."), true);
 					return 1;
 				}))
-				.then(Commands.literal("clear").executes(ctx -> {
+				.then(Cmd.literal("clear").executes(ctx -> {
 					Dungeon x = settings.dungeon(StringArgumentType.getString(ctx, "name"), rogue);
 					if (x == null) return fail(ctx, "There's no such " + what(rogue) + ".");
 					x.kit = new ArrayList<>();
@@ -1713,7 +1714,7 @@ public final class DungeonRuntime {
 					ctx.getSource().sendSuccess(() -> Words.lit(x.name + " has no kit now."), true);
 					return 1;
 				}))));
-		root.then(Commands.literal("try").requires(admin).then(dungeonArg.get().executes(ctx -> {
+		root.then(Cmd.literal("try").requires(admin).then(dungeonArg.get().executes(ctx -> {
 			Dungeon x = settings.dungeon(StringArgumentType.getString(ctx, "name"), rogue);
 			if (x == null) return fail(ctx, "There's no such " + what(rogue) + ".");
 			ServerPlayer p = ctx.getSource().getPlayer();
@@ -1723,7 +1724,7 @@ public final class DungeonRuntime {
 			ctx.getSource().sendSuccess(() -> Words.lit((rogue ? "Starting " : "Copying ") + x.name + "…"), true);
 			return 1;
 		})));
-		root.then(Commands.literal("delete").requires(admin).then(dungeonArg.get().executes(ctx -> {
+		root.then(Cmd.literal("delete").requires(admin).then(dungeonArg.get().executes(ctx -> {
 			Dungeon x = settings.dungeon(StringArgumentType.getString(ctx, "name"), rogue);
 			if (x == null) return fail(ctx, "There's no such " + what(rogue) + ".");
 			settings.dungeons.remove(x);
@@ -1733,7 +1734,7 @@ public final class DungeonRuntime {
 			ctx.getSource().sendSuccess(() -> Words.lit("Removed " + x.name + " (runs already going carry on)."), true);
 			return 1;
 		})));
-		root.then(Commands.literal("pool").requires(admin).then(dungeonArg.get().then(poolArg.get().executes(ctx -> {
+		root.then(Cmd.literal("pool").requires(admin).then(dungeonArg.get().then(poolArg.get().executes(ctx -> {
 			Dungeon x = settings.dungeon(StringArgumentType.getString(ctx, "name"), rogue);
 			if (x == null) return fail(ctx, "There's no such " + what(rogue) + ".");
 			x.pool = Dungeons.pool(StringArgumentType.getString(ctx, "pool"));
@@ -1741,8 +1742,8 @@ public final class DungeonRuntime {
 			ctx.getSource().sendSuccess(() -> Words.lit(x.name + " is in the " + x.pool + " pool now."), true);
 			return 1;
 		}))));
-		root.then(Commands.literal("pad").requires(admin)
-				.then(Commands.literal("add").then(poolArg.get().executes(ctx -> {
+		root.then(Cmd.literal("pad").requires(admin)
+				.then(Cmd.literal("add").then(poolArg.get().executes(ctx -> {
 					ServerPlayer p = ctx.getSource().getPlayerOrException();
 					Dungeons.Pad pad = new Dungeons.Pad();
 					pad.rogue = rogue;
@@ -1755,17 +1756,17 @@ public final class DungeonRuntime {
 					return 1;
 				})))
 				// A pool's waiting area: when every copy is in use, parties queue there.
-				.then(Commands.literal("wait").then(poolArg.get()
+				.then(Cmd.literal("wait").then(poolArg.get()
 						.executes(ctx -> waitArea(ctx, -1, rogue))
-						.then(Commands.argument("radius", com.mojang.brigadier.arguments.IntegerArgumentType.integer(2, 64)).executes(ctx -> waitArea(ctx, com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "radius"), rogue)))
-						.then(Commands.literal("clear").executes(ctx -> {
+						.then(Cmd.argument("radius", com.mojang.brigadier.arguments.IntegerArgumentType.integer(2, 64)).executes(ctx -> waitArea(ctx, com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "radius"), rogue)))
+						.then(Cmd.literal("clear").executes(ctx -> {
 							String pool = Dungeons.pool(StringArgumentType.getString(ctx, "pool"));
 							if (settings.waiting(rogue).remove(pool) == null) return fail(ctx, "The " + pool + " pool has no waiting area.");
 							saveSettings();
 							ctx.getSource().sendSuccess(() -> Words.lit("The " + pool + " pool has no waiting area any more: when every copy is in use, players try again later."), true);
 							return 1;
 						}))))
-				.then(Commands.literal("remove").executes(ctx -> {
+				.then(Cmd.literal("remove").executes(ctx -> {
 					ServerPlayer p = ctx.getSource().getPlayerOrException();
 					String dim = p.level().dimension().identifier().toString();
 					Dungeons.Pad near = null;
@@ -1784,7 +1785,7 @@ public final class DungeonRuntime {
 					ctx.getSource().sendSuccess(() -> Words.lit("Pad removed."), true);
 					return 1;
 				})));
-		root.then(Commands.literal("runs").requires(admin).executes(ctx -> {
+		root.then(Cmd.literal("runs").requires(admin).executes(ctx -> {
 			StringBuilder b = new StringBuilder();
 			for (Run r : slots.values()) {
 				if (r.dungeon.rogue() != rogue) continue;

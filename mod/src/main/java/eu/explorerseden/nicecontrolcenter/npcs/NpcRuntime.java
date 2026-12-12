@@ -16,9 +16,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
-import com.mojang.serialization.JsonOps;
 
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -28,8 +26,6 @@ import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -73,6 +69,8 @@ import eu.explorerseden.nicecontrolcenter.mixin.MannequinInvoker;
 import eu.explorerseden.nicecontrolcenter.mixin.MobGoalsAccessor;
 import eu.explorerseden.nicecontrolcenter.players.PointsStore;
 import eu.explorerseden.nicecontrolcenter.players.RewardShops;
+import eu.explorerseden.nicecontrolcenter.command.Cmd;
+import eu.explorerseden.nicecontrolcenter.compat.CommandTree;
 
 /**
  * NPCs (see {@link Npcs}). A standing NPC is a mannequin kept on its spot (like the reward shop NPCs were). A walking
@@ -140,7 +138,7 @@ public final class NpcRuntime {
 	}
 
 	public static void register() {
-		CommandRegistrationCallback.EVENT.register((d, access, env) -> commands(d));
+		CommandTree.onRegister(d -> commands(d));
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			modified = -1;
 			reload();
@@ -918,7 +916,7 @@ public final class NpcRuntime {
 				var o = JsonParser.parseString(json).getAsJsonObject();
 				if (!o.has("slot") || o.get("slot").getAsInt() != slot) continue;
 				o.remove("slot");
-				return ItemStack.CODEC.parse(server.registryAccess().createSerializationContext(JsonOps.INSTANCE), o).getOrThrow();
+				return eu.explorerseden.nicecontrolcenter.core.StoredItems.read(server.registryAccess(), o);
 			} catch (RuntimeException e) {
 				// Unreadable (its mod gone): left out.
 			}
@@ -927,7 +925,7 @@ public final class NpcRuntime {
 	}
 
 	private static String encode(ServerPlayer p, ItemStack st, int slot) {
-		var o = ItemStack.CODEC.encodeStart(p.registryAccess().createSerializationContext(JsonOps.INSTANCE), st).getOrThrow().getAsJsonObject();
+		var o = eu.explorerseden.nicecontrolcenter.core.StoredItems.write(p.registryAccess(), st);
 		o.addProperty("slot", slot);
 		return o.toString();
 	}
@@ -1082,13 +1080,13 @@ public final class NpcRuntime {
 
 	private static void commands(CommandDispatcher<CommandSourceStack> d) {
 		var admin = Permissions.require(PERMISSION, PermissionLevel.GAMEMASTERS);
-		var npcArg = (java.util.function.Supplier<com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String>>) () -> Commands.argument("npc", StringArgumentType.word())
-				.suggests((ctx, b) -> SharedSuggestionProvider.suggest(settings.npcs.stream().map(x -> x.name), b));
-		d.register(Commands.literal("npc").requires(src -> {
+		var npcArg = (java.util.function.Supplier<com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String>>) () -> Cmd.argument("npc", StringArgumentType.word())
+				.suggests((ctx, b) -> Cmd.suggest(settings.npcs.stream().map(x -> x.name), b));
+		d.register(Cmd.literal("npc").requires(src -> {
 			reloadNow();
 			return admin.test(src);
 		})
-				.then(Commands.literal("create").then(Commands.argument("name", StringArgumentType.word()).executes(ctx -> {
+				.then(Cmd.literal("create").then(Cmd.argument("name", StringArgumentType.word()).executes(ctx -> {
 					ServerPlayer p = ctx.getSource().getPlayerOrException();
 					String name = StringArgumentType.getString(ctx, "name");
 					if (!name.matches("[A-Za-z0-9_-]{1,32}")) return fail(ctx, "One word: letters, digits, - and _.");
@@ -1100,17 +1098,17 @@ public final class NpcRuntime {
 					settings.npcs.add(n);
 					return saved(ctx, "Made the NPC " + name + " here. Skin, pose, actions and lines: Community → NPCs in the panel, or /npc skin|pose|equip|path|shop.");
 				})))
-				.then(Commands.literal("adopt").then(Commands.argument("name", StringArgumentType.word()).executes(NpcRuntime::adopt)))
-				.then(Commands.literal("move").then(npcArg.get().executes(NpcRuntime::placeHere)))
+				.then(Cmd.literal("adopt").then(Cmd.argument("name", StringArgumentType.word()).executes(NpcRuntime::adopt)))
+				.then(Cmd.literal("move").then(npcArg.get().executes(NpcRuntime::placeHere)))
 				// The same as move, under the name people look for.
-				.then(Commands.literal("place").then(npcArg.get().executes(NpcRuntime::placeHere)))
-				.then(Commands.literal("remove").then(npcArg.get().executes(ctx -> {
+				.then(Cmd.literal("place").then(npcArg.get().executes(NpcRuntime::placeHere)))
+				.then(Cmd.literal("remove").then(npcArg.get().executes(ctx -> {
 					Npc n = npc(ctx);
 					if (n == null) return fail(ctx, "There's no such NPC.");
 					settings.npcs.remove(n);
 					return saved(ctx, "Removed the NPC " + n.name + ".");
 				})))
-				.then(Commands.literal("skin").then(npcArg.get().then(Commands.argument("skin", StringArgumentType.greedyString()).executes(ctx -> {
+				.then(Cmd.literal("skin").then(npcArg.get().then(Cmd.argument("skin", StringArgumentType.greedyString()).executes(ctx -> {
 					Npc n = npc(ctx);
 					if (n == null) return fail(ctx, "There's no such NPC.");
 					String s = StringArgumentType.getString(ctx, "skin").strip();
@@ -1123,8 +1121,8 @@ public final class NpcRuntime {
 					}
 					return saved(ctx, n.name + ": skin set.");
 				}))))
-				.then(Commands.literal("pose").then(npcArg.get().then(Commands.argument("pose", StringArgumentType.word())
-						.suggests((ctx, b) -> SharedSuggestionProvider.suggest(Npcs.POSES, b)).executes(ctx -> {
+				.then(Cmd.literal("pose").then(npcArg.get().then(Cmd.argument("pose", StringArgumentType.word())
+						.suggests((ctx, b) -> Cmd.suggest(Npcs.POSES, b)).executes(ctx -> {
 							Npc n = npc(ctx);
 							if (n == null) return fail(ctx, "There's no such NPC.");
 							String pose = StringArgumentType.getString(ctx, "pose").toLowerCase(Locale.ROOT);
@@ -1132,30 +1130,30 @@ public final class NpcRuntime {
 							n.pose = pose;
 							return saved(ctx, n.name + ": " + pose.replace('_', ' ') + ".");
 						}))))
-				.then(Commands.literal("equip").then(npcArg.get().executes(ctx -> {
+				.then(Cmd.literal("equip").then(npcArg.get().executes(ctx -> {
 					ServerPlayer p = ctx.getSource().getPlayerOrException();
 					Npc n = npc(ctx);
 					if (n == null) return fail(ctx, "There's no such NPC.");
 					n.equipment = equipmentOf(p, p);
 					return saved(ctx, n.name + " wears what you wear and holds what you hold (" + n.equipment.size() + " items).");
 				})))
-				.then(Commands.literal("path").then(npcArg.get()
-						.then(Commands.literal("add").executes(ctx -> pathAdd(ctx, 0))
-								.then(Commands.argument("wait", IntegerArgumentType.integer(0, 600)).executes(ctx -> pathAdd(ctx, IntegerArgumentType.getInteger(ctx, "wait")))))
-						.then(Commands.literal("remove").executes(ctx -> {
+				.then(Cmd.literal("path").then(npcArg.get()
+						.then(Cmd.literal("add").executes(ctx -> pathAdd(ctx, 0))
+								.then(Cmd.argument("wait", IntegerArgumentType.integer(0, 600)).executes(ctx -> pathAdd(ctx, IntegerArgumentType.getInteger(ctx, "wait")))))
+						.then(Cmd.literal("remove").executes(ctx -> {
 							Npc n = npc(ctx);
 							if (n == null || n.path.isEmpty()) return fail(ctx, "No checkpoints to take away.");
 							n.path.remove(n.path.size() - 1);
 							return saved(ctx, n.name + ": last checkpoint taken away (" + n.path.size() + " left).");
 						}))
-						.then(Commands.literal("clear").executes(ctx -> {
+						.then(Cmd.literal("clear").executes(ctx -> {
 							Npc n = npc(ctx);
 							if (n == null) return fail(ctx, "There's no such NPC.");
 							n.path.clear();
 							return saved(ctx, n.name + " stands on its spot again.");
 						}))))
-				.then(Commands.literal("shop").then(npcArg.get().then(Commands.argument("shop", StringArgumentType.word())
-						.suggests((ctx, b) -> SharedSuggestionProvider.suggest(java.util.stream.Stream.concat(java.util.stream.Stream.of("none", eu.explorerseden.nicecontrolcenter.games.RogueBoons.NPC_SHOP), PointsStore.settings().shops.stream().map(x -> x.name)), b))
+				.then(Cmd.literal("shop").then(npcArg.get().then(Cmd.argument("shop", StringArgumentType.word())
+						.suggests((ctx, b) -> Cmd.suggest(java.util.stream.Stream.concat(java.util.stream.Stream.of("none", eu.explorerseden.nicecontrolcenter.games.RogueBoons.NPC_SHOP), PointsStore.settings().shops.stream().map(x -> x.name)), b))
 						.executes(ctx -> {
 							Npc n = npc(ctx);
 							if (n == null) return fail(ctx, "There's no such NPC.");
@@ -1174,9 +1172,9 @@ public final class NpcRuntime {
 							return saved(ctx, n.name + " opens the shop " + shop.name + " on a right-click.");
 						}))))
 				// A hostile one now (as in a mob pool), e.g. for a fight made with command blocks.
-				.then(Commands.literal("summon")
+				.then(Cmd.literal("summon")
 						// Fighting copies outside games (summoned by hand) go away; game worlds and arena boxes keep theirs.
-						.then(Commands.literal("clear").executes(ctx -> {
+						.then(Cmd.literal("clear").executes(ctx -> {
 							int n = 0;
 							for (ServerLevel level : ctx.getSource().getServer().getAllLevels()) {
 								for (Entity e : level.getAllEntities()) {
@@ -1192,7 +1190,7 @@ public final class NpcRuntime {
 							ctx.getSource().sendSuccess(() -> Component.literal(count + (count == 1 ? " fighting copy" : " fighting copies") + " outside games removed."), true);
 							return count;
 						}))
-						.then(npcArg.get().then(Commands.argument("pos", net.minecraft.commands.arguments.coordinates.Vec3Argument.vec3()).executes(ctx -> {
+						.then(npcArg.get().then(Cmd.argument("pos", net.minecraft.commands.arguments.coordinates.Vec3Argument.vec3()).executes(ctx -> {
 					Npc n = npc(ctx);
 					if (n == null) return fail(ctx, "There's no such NPC.");
 					Vec3 at = net.minecraft.commands.arguments.coordinates.Vec3Argument.getVec3(ctx, "pos");
@@ -1201,7 +1199,7 @@ public final class NpcRuntime {
 					ctx.getSource().sendSuccess(() -> Component.literal("Summoned a fighting copy of " + n.name + " (it roams and attacks, like in a mob pool). To make it stand here: /npc place " + n.name + "."), true);
 					return 1;
 				}))))
-				.then(Commands.literal("list").executes(ctx -> {
+				.then(Cmd.literal("list").executes(ctx -> {
 					StringBuilder b = new StringBuilder(settings.npcs.size() + " NPCs:");
 					for (Npc n : settings.npcs) {
 						b.append("\n").append(n.name).append(n.spot == null ? " (not placed)" : " · " + n.spot.dim + " " + Math.round(n.spot.x) + ", " + Math.round(n.spot.y) + ", " + Math.round(n.spot.z))

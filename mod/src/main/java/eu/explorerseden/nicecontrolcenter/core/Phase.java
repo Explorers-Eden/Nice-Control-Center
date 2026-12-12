@@ -13,7 +13,7 @@ public enum Phase {
 	BLOCK_EVENTS("Block events", "Piston extensions, note blocks, etc."),
 	ENTITIES("Mob processing", "Entity AI, pathfinding, and movement"),
 	BLOCK_ENTITIES("Block entities", "Furnaces, hoppers, pistons, and other ticking blocks"),
-	ENTITY_MANAGEMENT("Entity management", "Loading and unloading entities with their chunks"),
+	ENTITY_MANAGEMENT("Entity management", "Loading and unloading entities with their chunks, from Minecraft 26.4 on also sending their movement to players"),
 	CONNECTION("Network & console", "Handling packets from players and console commands"),
 	PLAYERS("Player handling", "Processing player actions and movement"),
 	AUTOSAVE("Autosave", "Periodic world saving"),

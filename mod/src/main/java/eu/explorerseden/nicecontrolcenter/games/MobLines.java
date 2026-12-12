@@ -162,8 +162,8 @@ public final class MobLines {
 
 	/**
 	 * "ranged" or "melee" for a mob line, from what the mob really does: the ones that only shoot (blazes, ghasts,
-	 * witches…) are ranged; the ones that can shoot (skeletons, pillagers, piglins, drowned…) only with a bow,
-	 * crossbow or trident in hand (from the line's data, else what they'd get anyway); peaceful and neutral mobs the
+	 * witches…) are ranged; the ones that can shoot (skeletons, pillagers, piglins, drowned, frostbites…) only with a bow,
+	 * crossbow, trident or ice ball in hand (from the line's data, else what they'd get anyway); peaceful and neutral mobs the
 	 * way {@link Aggro} has them fight (llamas and snow golems shoot; parrots, bats, allays, fish spit); else melee.
 	 */
 	public static String kind(net.minecraft.server.level.ServerLevel level, Entry e) {
@@ -191,7 +191,7 @@ public final class MobLines {
 		}
 		if (!(mob instanceof net.minecraft.world.entity.monster.RangedAttackMob) && !(mob instanceof net.minecraft.world.entity.monster.CrossbowAttackMob)) return "melee";
 		if (hand == null && mob instanceof net.minecraft.world.entity.LivingEntity l) hand = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(l.getMainHandItem().getItem()).toString();
-		return hand != null && (hand.endsWith("bow") || hand.endsWith("crossbow") || hand.endsWith("trident")) ? "ranged" : "melee";
+		return hand != null && (hand.endsWith("bow") || hand.endsWith("crossbow") || hand.endsWith("trident") || hand.endsWith("ice_ball")) ? "ranged" : "melee";
 	}
 
 	static String weapon(String id) {

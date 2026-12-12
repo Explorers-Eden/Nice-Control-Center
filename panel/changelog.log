@@ -1,4 +1,7 @@
-## 1.97.2
+## 1.98.0
+- Minecraft 26.4: the web map leaves out half-generated chunks again (the field was renamed in the world files) and knows the new blocks' colors
+- Stopping the server while it is still starting also works on 26.4, which can turn console commands away until it is up
+- Sulfur Billiards and wave fights: hints mention what's new in 26.4 (blue ice cubes freeze water, frostbites with ice balls are ranged); frostbite is in the list of NPC voices
 - The game is called Sulfur Billiards
 ## 1.97.1
 - The sulfur cube game is called Brimstone Billiards (template, label, guide)

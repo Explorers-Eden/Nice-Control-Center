@@ -33,6 +33,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import eu.explorerseden.nicecontrolcenter.NiceControlCenter;
+import eu.explorerseden.nicecontrolcenter.compat.BlockSounds;
 
 /**
  * One boss fight from Katters Structures (bosses designed by Katter, Explorer's Eden), rebuilt here without the
@@ -637,7 +638,7 @@ public abstract class BossFight {
 		later(warn + 14, () -> {
 			if (d != null) d.discard();
 			level.sendParticles(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, st), spot.x, spot.y + 0.5, spot.z, 30, 0.6, 0.3, 0.6, 0.1);
-			sound(spot, st.getSoundType().getBreakSound(), 2, 0.7f);
+			sound(spot, BlockSounds.breaking(level, st), 2, 0.7f);
 			for (ServerPlayer p : near(spot, radius)) {
 				if (damage > 0) p.hurtServer(level, from == null ? level.damageSources().generic() : level.damageSources().mobAttack(from), damage);
 				if (then != null) then.accept(p);

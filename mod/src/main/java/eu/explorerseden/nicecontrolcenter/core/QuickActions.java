@@ -24,7 +24,7 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
@@ -75,7 +75,7 @@ public final class QuickActions {
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			if (server.getTickCount() % 10 == 0) players(server);
 		});
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> sent.remove(handler.player.getUUID()));
+		ServerPlayerEvents.LEAVE.register(player -> sent.remove(player.getUUID()));
 		// A reload sends everyone the data packs' tags again (the usual menu).
 		ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, manager, ok) -> sent.clear());
 	}

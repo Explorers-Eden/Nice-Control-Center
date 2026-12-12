@@ -49,6 +49,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import eu.explorerseden.nicecontrolcenter.compat.Growth;
+import eu.explorerseden.nicecontrolcenter.core.Snd;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LightBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -549,7 +550,7 @@ public final class PetPerks {
 				if (!stack.is(Items.TORCH)) continue;
 				stack.shrink(1);
 				level.setBlock(at, torch, Block.UPDATE_ALL);
-				level.playSound(null, at, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1f, 1f);
+				level.playSound(null, at, Snd.of("block.wood.place"), SoundSource.BLOCKS, 1f, 1f);
 				return;
 			}
 		}, null, null);

@@ -5,9 +5,8 @@ import org.slf4j.LoggerFactory;
 
 import me.lucko.fabric.api.permissions.v0.Permissions;
 import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -29,6 +28,7 @@ import eu.explorerseden.nicecontrolcenter.sampler.StackSampler;
 import eu.explorerseden.nicecontrolcenter.update.UpdateManager;
 import eu.explorerseden.nicecontrolcenter.web.DashboardServer;
 import eu.explorerseden.nicecontrolcenter.worldgen.WorldgenTracker;
+import eu.explorerseden.nicecontrolcenter.compat.CommandTree;
 
 /**
  * Nice Control Center: always-on server monitor. Starts with the server, keeps the last 15 minutes, and
@@ -54,8 +54,8 @@ public class NiceControlCenter implements ModInitializer {
 		config = ControlCenterConfig.load();
 		ErrorWatcher.ignore(config.error_ignore);
 
-		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> ControlCenterCommand.register(dispatcher));
-		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> eu.explorerseden.nicecontrolcenter.command.LinksCommand.register(dispatcher));
+		CommandTree.onRegister(dispatcher -> ControlCenterCommand.register(dispatcher));
+		CommandTree.onRegister(dispatcher -> eu.explorerseden.nicecontrolcenter.command.LinksCommand.register(dispatcher));
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(eu.explorerseden.nicecontrolcenter.command.LinksCommand::tick);
 
 		ServerLifecycleEvents.SERVER_STARTED.register(NiceControlCenter::start);
@@ -117,19 +117,20 @@ public class NiceControlCenter implements ModInitializer {
 		});
 		ServerLifecycleEvents.SERVER_STOPPING.register(NiceControlCenter::stop);
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> UpdateManager.stop());
-		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-			sendLaterMessages(handler.player);
+		ServerPlayerEvents.JOIN.register(player -> {
+			MinecraftServer server = player.level().getServer();
+			sendLaterMessages(player);
 			// A player's very first visit: the panel welcomes them in chat and on Discord.
-			boolean first = eu.explorerseden.nicecontrolcenter.players.Seen.joined(server, handler.player.getUUID());
-			if (first) eu.explorerseden.nicecontrolcenter.web.PanelBridge.firstJoin(server, handler.player);
-			eu.explorerseden.nicecontrolcenter.rewards.RewardsControl.joined(server, handler.player, first);
+			boolean first = eu.explorerseden.nicecontrolcenter.players.Seen.joined(server, player.getUUID());
+			if (first) eu.explorerseden.nicecontrolcenter.web.PanelBridge.firstJoin(server, player);
+			eu.explorerseden.nicecontrolcenter.rewards.RewardsControl.joined(server, player, first);
 		});
 		ServerLifecycleEvents.SERVER_STARTED.register(eu.explorerseden.nicecontrolcenter.players.Seen::load);
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-			eu.explorerseden.nicecontrolcenter.players.ClientInfo.forget(handler.player.getUUID());
-			eu.explorerseden.nicecontrolcenter.players.Seen.left(handler.player.getUUID());
-			eu.explorerseden.nicecontrolcenter.core.HardBorder.forget(handler.player.getUUID());
-			eu.explorerseden.nicecontrolcenter.core.OuterWilds.forget(handler.player.getUUID());
+		ServerPlayerEvents.LEAVE.register(player -> {
+			eu.explorerseden.nicecontrolcenter.players.ClientInfo.forget(player.getUUID());
+			eu.explorerseden.nicecontrolcenter.players.Seen.left(player.getUUID());
+			eu.explorerseden.nicecontrolcenter.core.HardBorder.forget(player.getUUID());
+			eu.explorerseden.nicecontrolcenter.core.OuterWilds.forget(player.getUUID());
 		});
 	}
 

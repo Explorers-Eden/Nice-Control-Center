@@ -7,7 +7,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.dispenser.BlockSource;
-import net.minecraft.core.dispenser.DispenseItemBehavior;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -31,8 +30,7 @@ import net.minecraft.world.phys.Vec3;
  * several horns inside, a horn whose group is still waiting gives way to one that's ready; when none is, the
  * dispenser only clicks. Server thread only.
  */
-public final class DispenserHorn implements DispenseItemBehavior {
-	public static final DispenserHorn INSTANCE = new DispenserHorn();
+public final class DispenserHorn {
 	/** Per dispenser: the game time each cooldown group may play again. */
 	private static final Map<GlobalPos, Map<Identifier, Long>> ready = new HashMap<>();
 
@@ -44,8 +42,8 @@ public final class DispenserHorn implements DispenseItemBehavior {
 		return stack.has(DataComponents.INSTRUMENT);
 	}
 
-	@Override
-	public ItemStack dispense(BlockSource source, ItemStack stack) {
+	/** Blows the horn (or another one inside that is ready); the stack stays as it is. */
+	public static ItemStack play(BlockSource source, ItemStack stack) {
 		ServerLevel level = source.level();
 		BlockPos pos = source.pos();
 		long now = level.getGameTime();

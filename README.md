@@ -4,7 +4,7 @@ A web control center for Fabric servers. It comes in two forms that share the sa
 
 | | Folder | Where | Runs as |
 |---|---|---|---|
-| ⛏️ **Fabric mod** | [`mod/`](mod) | inside the server, dashboard on its own port | server-side mod for Minecraft 26.1–26.3, published as GitHub releases (one jar per version) |
+| ⛏️ **Fabric mod** | [`mod/`](mod) | inside the server, dashboard on its own port | server-side mod for Minecraft 26.1–26.4, published as GitHub releases (one jar per version) |
 | 🐳 **Panel** | [`panel/`](panel) | Docker / Portainer, runs the server itself | Docker image `niceron/nicecontrolcenter` |
 
 **The mod** is the live performance monitor: what's slowing the server down and why, data pack and mod costs in ms per tick, errors traced to their source, console, updates and editors for server.properties and data pack settings. It works on its own on any Fabric server. See [mod/README.md](mod/README.md).

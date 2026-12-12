@@ -505,8 +505,8 @@ public final class PlayerInspector {
 	/** A text component as a string with § codes, so the dashboard can draw it like the game; § in the text itself stays. */
 	static String legacy(net.minecraft.network.chat.Component component) {
 		StringBuilder b = new StringBuilder();
-		component.visit((style, text) -> {
-			if (text.isEmpty()) return Optional.empty();
+		eu.explorerseden.nicecontrolcenter.compat.Texts.styled(component, (style, text) -> {
+			if (text.isEmpty()) return;
 			b.append("§r");
 			if (style.getColor() != null) b.append("§#").append(String.format("%06X", style.getColor().getValue() & 0xFFFFFF));
 			if (style.isBold()) b.append("§l");
@@ -514,8 +514,7 @@ public final class PlayerInspector {
 			if (style.isUnderlined()) b.append("§n");
 			if (style.isStrikethrough()) b.append("§m");
 			b.append(text);
-			return Optional.<Object>empty();
-		}, net.minecraft.network.chat.Style.EMPTY);
+		});
 		return b.toString();
 	}
 

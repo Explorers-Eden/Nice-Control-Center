@@ -20,7 +20,6 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
@@ -152,7 +151,7 @@ public final class GameClaims {
 			}
 			if (toHubOnRespawn.remove(now.getUUID()) && !alive) GameRuntime.toHubAfterRespawn(now.level().getServer(), now);
 		});
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> loggedOut(server, handler.player));
+		ServerPlayerEvents.LEAVE.register(player -> loggedOut(player.level().getServer(), player));
 		// A restart kicks everyone without the usual logout: the same happens for them here, before they're saved.
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
 			for (ServerPlayer p : List.copyOf(server.getPlayerList().getPlayers())) {
@@ -164,14 +163,14 @@ public final class GameClaims {
 			}
 		});
 		// Back in the hub's dimension (after a crash, or anything that skipped the logout): to the hub spawn.
-		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> server.execute(() -> {
-			ServerPlayer p = handler.player;
+		ServerPlayerEvents.JOIN.register(p -> {
+			MinecraftServer server = p.level().getServer();
 			eu.explorerseden.nicecontrolcenter.Games.Pos hub = GameRuntime.settings().hub;
 			if (hub == null || !p.isAlive() || !p.level().dimension().identifier().toString().equals(hub.dim)) return;
 			if (p.distanceToSqr(hub.x, hub.y, hub.z) <= 4 * 4) return;
 			NiceControlCenter.LOGGER.debug("Games: {} joined in {} away from the hub spawn: sent there", p.getGameProfile().name(), hub.dim);
 			GameRuntime.toHub(server, p);
-		}));
+		});
 		// No ender pearls in games: they'd throw players out of the game or over its walls.
 		net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player, world, hand) -> {
 			if (!(player instanceof ServerPlayer p) || !inAnyGame(p)) return net.minecraft.world.InteractionResult.PASS;
@@ -937,19 +936,19 @@ public final class GameClaims {
 	// ---------------------------------------------------------------- storage
 
 	private static String encode(ServerPlayer p, ItemStack st) {
-		return ItemStack.CODEC.encodeStart(p.registryAccess().createSerializationContext(JsonOps.INSTANCE), st).getOrThrow().toString();
+		return eu.explorerseden.nicecontrolcenter.core.StoredItems.write(p.registryAccess(), st).toString();
 	}
 
 	/** A kit item: the stack, plus the inventory slot it was in ("slot"). */
 	private static String encodeSlot(ServerPlayer p, ItemStack st, int slot) {
-		com.google.gson.JsonObject o = ItemStack.CODEC.encodeStart(p.registryAccess().createSerializationContext(JsonOps.INSTANCE), st).getOrThrow().getAsJsonObject();
+		com.google.gson.JsonObject o = eu.explorerseden.nicecontrolcenter.core.StoredItems.write(p.registryAccess(), st);
 		o.addProperty("slot", slot);
 		return o.toString();
 	}
 
 	/** An item as JSON with the container slot it's in (a chef's supply chest). */
 	public static String itemJson(net.minecraft.core.HolderLookup.Provider registries, ItemStack st, int slot) {
-		com.google.gson.JsonObject o = ItemStack.CODEC.encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), st).getOrThrow().getAsJsonObject();
+		com.google.gson.JsonObject o = eu.explorerseden.nicecontrolcenter.core.StoredItems.write(registries, st);
 		o.addProperty("slot", slot);
 		return o.toString();
 	}
@@ -959,7 +958,7 @@ public final class GameClaims {
 		try {
 			var tree = JsonParser.parseString(json);
 			if (tree.isJsonObject() && tree.getAsJsonObject().has("slot")) tree.getAsJsonObject().remove("slot");
-			return ItemStack.CODEC.parse(registries.createSerializationContext(JsonOps.INSTANCE), tree).getOrThrow();
+			return eu.explorerseden.nicecontrolcenter.core.StoredItems.read(registries, tree);
 		} catch (RuntimeException e) {
 			return ItemStack.EMPTY;
 		}
@@ -985,7 +984,7 @@ public final class GameClaims {
 			var tree = JsonParser.parseString(json);
 			// The kit's slot isn't part of the stack.
 			if (tree.isJsonObject() && tree.getAsJsonObject().has("slot")) tree.getAsJsonObject().remove("slot");
-			return ItemStack.CODEC.parse(p.registryAccess().createSerializationContext(JsonOps.INSTANCE), tree).getOrThrow();
+			return eu.explorerseden.nicecontrolcenter.core.StoredItems.read(p.registryAccess(), tree);
 		} catch (RuntimeException e) {
 			NiceControlCenter.LOGGER.warn("Claims: a game-claim item can't be read: {}", e.getMessage());
 			return ItemStack.EMPTY;

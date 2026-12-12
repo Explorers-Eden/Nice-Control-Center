@@ -6,7 +6,6 @@ import eu.explorerseden.nicecontrolcenter.core.Plop;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
@@ -101,7 +100,7 @@ final class PetReactions {
 	}
 
 	static void register() {
-		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> joined.put(handler.player.getUUID(), (long) server.getTickCount()));
+		ServerPlayerEvents.JOIN.register(player -> joined.put(player.getUUID(), (long) player.level().getServer().getTickCount()));
 		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
 			if (!alive) died.add(newPlayer.getUUID());
 		});

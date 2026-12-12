@@ -4,11 +4,12 @@ import com.mojang.brigadier.CommandDispatcher;
 import eu.explorerseden.nicecontrolcenter.NiceControlCenter;
 import eu.explorerseden.nicecontrolcenter.Pets;
 import eu.explorerseden.nicecontrolcenter.core.Plop;
+import eu.explorerseden.nicecontrolcenter.command.Cmd;
+import eu.explorerseden.nicecontrolcenter.compat.CommandTree;
 import me.lucko.fabric.api.permissions.v0.Permissions;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -51,7 +52,7 @@ public final class PetStore {
 	}
 
 	public static void register() {
-		net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register((d, a, e) -> command(d));
+		CommandTree.onRegister(d -> command(d));
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STARTED.register(PetStore::load);
 		PlacedBlocks.register();
 		PetReactions.register();
@@ -63,14 +64,10 @@ public final class PetStore {
 			file = null;
 		});
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(PetStore::tick);
-		// A dropped connection fires this on a network thread: the pet's entity goes on the server thread.
-		net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register((h, s) -> {
-			java.util.UUID id = h.player.getUUID();
-			s.execute(() -> {
-				PetFollowers.remove(id);
-				// Their bond progress since the last save.
-				changed();
-			});
+		net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.LEAVE.register(player -> {
+			PetFollowers.remove(player.getUUID());
+			// Their bond progress since the last save.
+			changed();
 		});
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents.ENTITY_LOAD.register((e, level) -> {
 			if (PetFollowers.leftOver(e)) e.discard();
@@ -78,7 +75,7 @@ public final class PetStore {
 	}
 
 	private static void command(CommandDispatcher<CommandSourceStack> dispatcher) {
-		dispatcher.register(Commands.literal("pets")
+		dispatcher.register(Cmd.literal("pets")
 				.requires(eu.explorerseden.nicecontrolcenter.command.Everyone.unless(PERMISSION_USE))
 				.executes(ctx -> {
 					ServerPlayer player = ctx.getSource().getPlayerOrException();
@@ -87,9 +84,9 @@ public final class PetStore {
 					PetDialogs.home(player, null);
 					return 1;
 				})
-				.then(Commands.literal("on").executes(ctx -> toggle(ctx.getSource().getPlayerOrException(), true)))
-				.then(Commands.literal("off").executes(ctx -> toggle(ctx.getSource().getPlayerOrException(), false)))
-				.then(Commands.literal("bag").executes(ctx -> {
+				.then(Cmd.literal("on").executes(ctx -> toggle(ctx.getSource().getPlayerOrException(), true)))
+				.then(Cmd.literal("off").executes(ctx -> toggle(ctx.getSource().getPlayerOrException(), false)))
+				.then(Cmd.literal("bag").executes(ctx -> {
 					ServerPlayer player = ctx.getSource().getPlayerOrException();
 					if (!enabled()) return off(player);
 					if (eu.explorerseden.nicecontrolcenter.claims.GameClaims.refuse(player, "The pet bag")) return 0;

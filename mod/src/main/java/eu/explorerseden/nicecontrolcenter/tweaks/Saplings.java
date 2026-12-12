@@ -2,6 +2,7 @@ package eu.explorerseden.nicecontrolcenter.tweaks;
 
 import eu.explorerseden.nicecontrolcenter.Tweaks;
 import eu.explorerseden.nicecontrolcenter.claims.ClaimStore;
+import eu.explorerseden.nicecontrolcenter.compat.BlockSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
@@ -56,7 +57,7 @@ public final class Saplings {
 			}
 		}
 		level.setBlock(pos, plant, 3);
-		level.playSound(null, pos, plant.getSoundType().getPlaceSound(), SoundSource.BLOCKS, 0.8f, 1f);
+		level.playSound(null, pos, BlockSounds.placing(level, plant), SoundSource.BLOCKS, 0.8f, 1f);
 		stack.shrink(1);
 		entity.setItem(stack);
 	}

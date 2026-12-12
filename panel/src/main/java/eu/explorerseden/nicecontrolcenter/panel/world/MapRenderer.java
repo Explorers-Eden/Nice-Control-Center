@@ -173,7 +173,9 @@ public final class MapRenderer {
 	}
 
 	private static boolean finished(Map<String, Object> chunk) {
-		String status = Nbt.string(chunk, "Status");
+		// "Status" until 26.3.
+		String status = Nbt.string(chunk, "status");
+		if (status == null) status = Nbt.string(chunk, "Status");
 		return status == null || status.endsWith("full") || status.endsWith("spawn") || status.endsWith("heightmaps") || status.endsWith("light");
 	}
 

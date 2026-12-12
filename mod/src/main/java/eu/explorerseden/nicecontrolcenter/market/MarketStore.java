@@ -1,7 +1,5 @@
 package eu.explorerseden.nicecontrolcenter.market;
 
-import com.google.gson.JsonParser;
-import com.mojang.serialization.JsonOps;
 import eu.explorerseden.nicecontrolcenter.Market;
 import eu.explorerseden.nicecontrolcenter.NiceControlCenter;
 import net.fabricmc.loader.api.FabricLoader;
@@ -25,6 +23,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import eu.explorerseden.nicecontrolcenter.core.Plop;
+import eu.explorerseden.nicecontrolcenter.compat.CommandTree;
 
 /**
  * The market while the server runs: the world file in memory, the settings from the panel, expiry, and
@@ -59,7 +58,7 @@ public final class MarketStore {
 	}
 
 	public static void register() {
-		net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register((d, a, e) -> MarketCommand.register(d));
+		CommandTree.onRegister(d -> MarketCommand.register(d));
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STARTED.register(MarketStore::load);
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPING.register(s -> {
 			save();
@@ -68,14 +67,14 @@ public final class MarketStore {
 			server = null;
 		});
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(MarketStore::tick);
-		net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((h, sender, s) -> {
+		net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.JOIN.register(player -> {
 			if (server == null || !settings.enabled) return;
-			Market.Mailbox m = data.mail.get(h.player.getStringUUID());
+			Market.Mailbox m = data.mail.get(player.getStringUUID());
 			if (m != null && !m.isEmpty()) {
 				String what = !m.parcels.isEmpty() && !m.orders.isEmpty() ? "Items and purchases from the website are"
 						: !m.orders.isEmpty() ? (m.orders.size() == 1 ? "A purchase from the website is" : "Purchases from the website are") : "Items are";
-				h.player.sendSystemMessage(Component.literal(what + " waiting in your inbox: /inbox").withStyle(ChatFormatting.GOLD));
-				Plop.play(h.player);
+				player.sendSystemMessage(Component.literal(what + " waiting in your inbox: /inbox").withStyle(ChatFormatting.GOLD));
+				Plop.play(player);
 			}
 		});
 	}
@@ -161,7 +160,7 @@ public final class MarketStore {
 	public static Market.Item store(ServerPlayer player, ItemStack stack) {
 		ItemStack one = stack.copyWithCount(1);
 		Market.Item item = new Market.Item();
-		item.stack = ItemStack.CODEC.encodeStart(player.registryAccess().createSerializationContext(JsonOps.INSTANCE), one).getOrThrow().toString();
+		item.stack = eu.explorerseden.nicecontrolcenter.core.StoredItems.write(player.registryAccess(), one).toString();
 		item.id = BuiltInRegistries.ITEM.getKey(one.getItem()).toString();
 		item.name = one.getHoverName().getString();
 		item.maxStack = one.getMaxStackSize();
@@ -211,7 +210,7 @@ public final class MarketStore {
 	/** A stored item back as a stack of count (EMPTY when it can't be read any more, e.g. its mod is gone). */
 	public static ItemStack stack(MinecraftServer s, Market.Item item, int count) {
 		try {
-			ItemStack one = ItemStack.CODEC.parse(s.registryAccess().createSerializationContext(JsonOps.INSTANCE), JsonParser.parseString(item.stack)).getOrThrow();
+			ItemStack one = eu.explorerseden.nicecontrolcenter.core.StoredItems.read(s.registryAccess(), item.stack);
 			return one.copyWithCount(count);
 		} catch (RuntimeException e) {
 			NiceControlCenter.LOGGER.warn("Market: a market item can't be read any more ({}): {}", item.id, e.toString());

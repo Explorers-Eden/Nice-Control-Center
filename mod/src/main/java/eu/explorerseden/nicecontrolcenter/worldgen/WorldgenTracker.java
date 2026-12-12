@@ -31,6 +31,8 @@ public final class WorldgenTracker {
 	public static final String STAGE_STRUCTURE_PLANNING = "Structure planning";
 	public static final String STAGE_TERRAIN = "Terrain shape";
 	public static final String STAGE_SURFACE = "Surface";
+	/** 26.4+: both in one. */
+	public static final String STAGE_TERRAIN_SURFACE = "Terrain shape and surface";
 	public static final String STAGE_CARVERS = "Caves and ravines";
 	public static final String STAGE_DECORATION = "Features and structures";
 
@@ -38,6 +40,7 @@ public final class WorldgenTracker {
 	private static final int STAGE = 0;
 	private static final int FEATURE = 1;
 	private static final int STRUCTURE = 2;
+	private static final int STAGE_ALONE = 3;
 
 	private static final class Acc {
 		final LongAdder ns = new LongAdder();
@@ -90,6 +93,11 @@ public final class WorldgenTracker {
 		exit(STAGE, stage);
 	}
 
+	/** A stage without the time of the stages inside it. */
+	public static void exitStageAlone(String stage) {
+		exit(STAGE_ALONE, stage);
+	}
+
 	public static void exitFeature(PlacedFeature feature, RegistryAccess registries) {
 		exit(FEATURE, featureId(feature, registries));
 	}
@@ -112,7 +120,7 @@ public final class WorldgenTracker {
 		}
 		long self = elapsed - f.child[d];
 		Bucket b = bucket;
-		Map<String, Acc> map = kind == STAGE ? b.stages : kind == FEATURE ? b.features : b.structures;
+		Map<String, Acc> map = kind == STAGE || kind == STAGE_ALONE ? b.stages : kind == FEATURE ? b.features : b.structures;
 		Acc acc = map.computeIfAbsent(key, k -> new Acc());
 		// Stages report their full time (features nested inside are shown separately as a breakdown of it).
 		acc.ns.add(kind == STAGE ? elapsed : self);

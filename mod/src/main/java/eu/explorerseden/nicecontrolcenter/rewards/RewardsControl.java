@@ -15,7 +15,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -76,10 +76,11 @@ public final class RewardsControl {
 			if (server.getTickCount() % 20 == 0) everySecond(server);
 			if (dirty && server.getTickCount() % 200 == 0) save();
 		});
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-			fire(server, "leave", handler.player, null);
-			levels.remove(handler.player.getUUID());
-			inClaim.remove(handler.player.getUUID());
+		ServerPlayerEvents.LEAVE.register(player -> {
+			MinecraftServer server = player.level().getServer();
+			fire(server, "leave", player, null);
+			levels.remove(player.getUUID());
+			inClaim.remove(player.getUUID());
 		});
 		ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, from, to) ->
 				fire(to.getServer(), "dimension", player, to.dimension().identifier().toString()));

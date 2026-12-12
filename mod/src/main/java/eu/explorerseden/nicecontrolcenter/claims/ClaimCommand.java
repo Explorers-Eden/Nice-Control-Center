@@ -11,7 +11,6 @@ import eu.explorerseden.nicecontrolcenter.Claims.Role;
 import me.lucko.fabric.api.permissions.v0.Permissions;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.PermissionLevel;
@@ -19,6 +18,7 @@ import net.minecraft.server.players.NameAndId;
 
 import java.util.Locale;
 import eu.explorerseden.nicecontrolcenter.core.Plop;
+import eu.explorerseden.nicecontrolcenter.command.Cmd;
 
 /**
  * /claim: the claim menu. Everything players need is in the menu; the subcommands are shortcuts.
@@ -42,28 +42,28 @@ public final class ClaimCommand {
 	};
 
 	public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-		dispatcher.register(Commands.literal("claim")
+		dispatcher.register(Cmd.literal("claim")
 				.requires(eu.explorerseden.nicecontrolcenter.command.Everyone.unless(PERMISSION_USE))
 				.executes(ctx -> player(ctx, p -> ClaimDialogs.openAt(p, p.blockPosition())))
-				.then(Commands.literal("mode").executes(ctx -> player(ctx, ClaimMode::toggle)))
-				.then(Commands.literal("list").executes(ctx -> player(ctx, ClaimCommand::list)))
-				.then(Commands.literal("trust")
-						.then(Commands.argument("player", StringArgumentType.word()).suggests(ONLINE)
+				.then(Cmd.literal("mode").executes(ctx -> player(ctx, ClaimMode::toggle)))
+				.then(Cmd.literal("list").executes(ctx -> player(ctx, ClaimCommand::list)))
+				.then(Cmd.literal("trust")
+						.then(Cmd.argument("player", StringArgumentType.word()).suggests(ONLINE)
 								.executes(ctx -> trust(ctx, Role.BUILD))
-								.then(Commands.argument("role", StringArgumentType.word()).suggests(ROLES)
+								.then(Cmd.argument("role", StringArgumentType.word()).suggests(ROLES)
 										.executes(ctx -> trust(ctx, Role.parse(StringArgumentType.getString(ctx, "role")))))))
-				.then(Commands.literal("untrust")
-						.then(Commands.argument("player", StringArgumentType.word()).suggests(ONLINE).executes(ClaimCommand::untrust)))
-				.then(Commands.literal("abandon").executes(ctx -> player(ctx, p -> {
+				.then(Cmd.literal("untrust")
+						.then(Cmd.argument("player", StringArgumentType.word()).suggests(ONLINE).executes(ClaimCommand::untrust)))
+				.then(Cmd.literal("abandon").executes(ctx -> player(ctx, p -> {
 					Claim c = ClaimStore.claimAt(p.level(), p.blockPosition());
 					if (c == null) ClaimTool.tell(p, "Stand in the claim you want to abandon.", ChatFormatting.RED);
 					else ClaimDialogs.handle(p, "abandon", java.util.Optional.of(tag(c)));
 				})))
-				.then(Commands.literal("admin")
+				.then(Cmd.literal("admin")
 						.requires(Permissions.require(PERMISSION_ADMIN, PermissionLevel.GAMEMASTERS))
 						// Game claims: the claim you stand in hands out what you carry now as its kit.
-						.then(Commands.literal("kit")
-								.then(Commands.literal("set").executes(ctx -> {
+						.then(Cmd.literal("kit")
+								.then(Cmd.literal("set").executes(ctx -> {
 									ServerPlayer p = ctx.getSource().getPlayerOrException();
 									Claim c = ClaimStore.claimAt(p.level(), p.blockPosition());
 									if (c == null) {
@@ -75,7 +75,7 @@ public final class ClaimCommand {
 									return 1;
 								}))
 								// One more kit: each player gets one of them at random.
-								.then(Commands.literal("add").executes(ctx -> {
+								.then(Cmd.literal("add").executes(ctx -> {
 									ServerPlayer p = ctx.getSource().getPlayerOrException();
 									Claim c = ClaimStore.claimAt(p.level(), p.blockPosition());
 									if (c == null) {
@@ -90,7 +90,7 @@ public final class ClaimCommand {
 									ClaimTool.tell(p, c.displayName() + " has " + n + (n == 1 ? " kit" : " kits") + " now; each player gets one of them at random.", ChatFormatting.GOLD);
 									return 1;
 								}))
-								.then(Commands.literal("clear").executes(ctx -> {
+								.then(Cmd.literal("clear").executes(ctx -> {
 									ServerPlayer p = ctx.getSource().getPlayerOrException();
 									Claim c = ClaimStore.claimAt(p.level(), p.blockPosition());
 									if (c == null || c.admin == null || GameClaims.kitCount(c.admin.kit, c.admin.moreKits) == 0) {
@@ -104,8 +104,8 @@ public final class ClaimCommand {
 									return 1;
 								})))
 						// Game claims: the game mode survival players play in there.
-						.then(Commands.literal("gamemode").then(Commands.argument("mode", com.mojang.brigadier.arguments.StringArgumentType.word())
-								.suggests((ctx, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(Claims.AdminOptions.GAME_MODES, b))
+						.then(Cmd.literal("gamemode").then(Cmd.argument("mode", com.mojang.brigadier.arguments.StringArgumentType.word())
+								.suggests((ctx, b) -> Cmd.suggest(Claims.AdminOptions.GAME_MODES, b))
 								.executes(ctx -> {
 									ServerPlayer p = ctx.getSource().getPlayerOrException();
 									Claim c = ClaimStore.claimAt(p.level(), p.blockPosition());
@@ -126,8 +126,8 @@ public final class ClaimCommand {
 									return 1;
 								})))
 						// Game claims: where players respawn while they have deaths left (where you stand, facing your way).
-						.then(Commands.literal("respawn")
-								.then(Commands.literal("set").executes(ctx -> {
+						.then(Cmd.literal("respawn")
+								.then(Cmd.literal("set").executes(ctx -> {
 									ServerPlayer p = ctx.getSource().getPlayerOrException();
 									Claim c = ClaimStore.claimAt(p.level(), p.blockPosition());
 									if (c == null) {
@@ -141,7 +141,7 @@ public final class ClaimCommand {
 									ClaimTool.tell(p, "Players who die in " + c.displayName() + " with deaths left respawn here.", ChatFormatting.GOLD);
 									return 1;
 								}))
-								.then(Commands.literal("clear").executes(ctx -> {
+								.then(Cmd.literal("clear").executes(ctx -> {
 									ServerPlayer p = ctx.getSource().getPlayerOrException();
 									Claim c = ClaimStore.claimAt(p.level(), p.blockPosition());
 									if (c == null || c.admin == null || c.admin.respawn == null) {
@@ -155,13 +155,13 @@ public final class ClaimCommand {
 									ClaimTool.tell(p, "Players respawn where they entered " + c.displayName() + " again.", ChatFormatting.GOLD);
 									return 1;
 								})))
-						.then(Commands.literal("bypass").executes(ctx -> {
+						.then(Cmd.literal("bypass").executes(ctx -> {
 							ServerPlayer p = ctx.getSource().getPlayerOrException();
 							boolean on = ClaimTool.toggleBypass(p);
 							ClaimTool.tell(p, on ? "Bypass on: claims don't stop you, you can change every claim, and game areas leave you alone (no inventory aside, kit or game mode)." : "Bypass off.", ChatFormatting.GOLD);
 							return 1;
 						}))
-						.then(Commands.literal("delete").executes(ctx -> {
+						.then(Cmd.literal("delete").executes(ctx -> {
 							ServerPlayer p = ctx.getSource().getPlayerOrException();
 							Claim c = ClaimStore.claimAt(p.level(), p.blockPosition());
 							if (c == null) {

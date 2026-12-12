@@ -95,7 +95,7 @@ public final class KatterBosses {
 				}
 			}
 		});
-		net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> server.execute(() -> TricksterFoxFight.joined(handler.player)));
+		net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.JOIN.register(player -> TricksterFoxFight.joined(player));
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
 			for (BossFight f : List.copyOf(fights)) f.finish();
 			fights.clear();

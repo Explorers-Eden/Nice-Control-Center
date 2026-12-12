@@ -35,13 +35,13 @@ public abstract class DispenserPlaceMixin {
 		DispenseItemBehavior vanilla = cir.getReturnValue();
 		// Goat horns are blown, not thrown out (they'd otherwise just drop).
 		if (vanilla == DEFAULT_BEHAVIOR && DispenserHorn.plays(stack) && TweaksControl.settings().dispensers.goatHorns) {
-			cir.setReturnValue(DispenserHorn.INSTANCE);
+			cir.setReturnValue(DispenserHorn::play);
 			return;
 		}
 		// Dropped as an item, or (26.3+) swallowable by a sulfur cube, which drops it when there's none in front.
 		boolean drops = vanilla == DEFAULT_BEHAVIOR || vanilla.getClass().getSimpleName().equals("SulfurCubeBlockDispenseItemBehavior");
 		if (!drops || !(stack.getItem() instanceof BlockItem)) return;
 		if (!stack.isItemEnabled(level.enabledFeatures()) || !TweaksControl.settings().dispensers.placeBlocks) return;
-		cir.setReturnValue(DispenserPlace.over(vanilla));
+		cir.setReturnValue((source, dispensed) -> DispenserPlace.applies(source, dispensed) ? DispenserPlace.place(source, dispensed) : vanilla.dispense(source, dispensed));
 	}
 }

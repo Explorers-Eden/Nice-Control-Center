@@ -85,7 +85,7 @@ final class BoneArchitectFight extends BossFight {
 
 	/** A ring of bone around the spot, three high, for six seconds. */
 	private void wall(BlockPos c) {
-		sound(Vec3.atCenterOf(c), SoundEvents.BONE_BLOCK_PLACE, 2, 0.6f);
+		sound(Vec3.atCenterOf(c), snd("block.bone_block.place"), 2, 0.6f);
 		say(Vec3.atCenterOf(c), 40, styled("The Bone Architect: ", 0xE8E1C8, true, false).copy().append(plain("Hold still. I'm building.")));
 		for (int dx = -2; dx <= 2; dx++) {
 			for (int dz = -2; dz <= 2; dz++) {

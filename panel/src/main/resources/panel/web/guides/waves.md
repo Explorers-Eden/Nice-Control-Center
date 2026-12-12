@@ -20,7 +20,7 @@ A party of 1–4 fights waves of mobs in an arena you built, with boss waves now
 - **Hand-written waves** replace the generated ones: `5: husk x6, skeleton x2`.
 - **Team lives** (0 = only all down loses), **break between waves**.
 
-Mob kinds: blazes, ghasts, witches, evokers, bow, crossbow and trident holders, and mobs that shoot or spit are ranged and come out of ranged spawns; the boss out of boss spawns; the rest out of melee ones. Without spawns for a kind, they use the spawns for any mob.
+Mob kinds: blazes, ghasts, witches, evokers, bow, crossbow, trident and (frostbites) ice ball holders, and mobs that shoot or spit are ranged and come out of ranged spawns; the boss out of boss spawns; the rest out of melee ones. Without spawns for a kind, they use the spawns for any mob.
 
 ## Bosses
 

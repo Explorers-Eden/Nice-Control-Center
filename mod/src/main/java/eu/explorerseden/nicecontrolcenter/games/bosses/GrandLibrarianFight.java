@@ -138,7 +138,7 @@ final class GrandLibrarianFight extends BossFight {
 				for (int s = -3; s <= 3; s++) {
 					for (int h = 0; h < 2; h++) tempBlock(BlockPos.containing(g.getX() + 0.5 + side.x * s, g.getY() + h, g.getZ() + 0.5 + side.z * s), Blocks.BOOKSHELF.defaultBlockState(), 160);
 				}
-				sound(mid, SoundEvents.WOOD_PLACE, 2, 0.7f);
+				sound(mid, snd("block.wood.place"), 2, 0.7f);
 			}
 		}
 		if (!rewritten && share(librarian) <= 0.5f) {

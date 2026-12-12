@@ -3,6 +3,7 @@ package eu.explorerseden.nicecontrolcenter.tweaks;
 import com.mojang.math.Transformation;
 import eu.explorerseden.nicecontrolcenter.mixin.BlockDisplayAccessor;
 import eu.explorerseden.nicecontrolcenter.mixin.DisplayAccessor;
+import eu.explorerseden.nicecontrolcenter.compat.BlockSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -92,7 +93,7 @@ public final class TreeFall {
 		}
 		BlockState first = pieces.isEmpty() ? null : pieces.get(0).state();
 		if (first != null) {
-			level.playSound(null, pivot.x, pivot.y + 1, pivot.z, first.getSoundType().getBreakSound(), SoundSource.BLOCKS, 1.2f, 0.5f);
+			level.playSound(null, pivot.x, pivot.y + 1, pivot.z, BlockSounds.breaking(level, first), SoundSource.BLOCKS, 1.2f, 0.5f);
 		}
 		falls.add(fall);
 	}
@@ -181,7 +182,7 @@ public final class TreeFall {
 			}
 			if (sounds < 3 && particles % 12 == 1) {
 				sounds++;
-				f.level.playSound(null, at.getX() + 0.5, at.getY(), at.getZ() + 0.5, p.state().getSoundType().getFallSound(), SoundSource.BLOCKS, 1.5f, 0.6f);
+				f.level.playSound(null, at.getX() + 0.5, at.getY(), at.getZ() + 0.5, BlockSounds.falling(f.level, p.state()), SoundSource.BLOCKS, 1.5f, 0.6f);
 			}
 		}
 	}

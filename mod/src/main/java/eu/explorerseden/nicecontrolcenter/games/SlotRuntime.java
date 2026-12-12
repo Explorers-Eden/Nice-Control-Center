@@ -16,7 +16,6 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 
 import me.lucko.fabric.api.permissions.v0.Permissions;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
@@ -24,8 +23,6 @@ import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -59,6 +56,9 @@ import eu.explorerseden.nicecontrolcenter.Slots.Type;
 import eu.explorerseden.nicecontrolcenter.Slots.Win;
 import eu.explorerseden.nicecontrolcenter.log.ConsoleRunner;
 import eu.explorerseden.nicecontrolcenter.players.PointsStore;
+import eu.explorerseden.nicecontrolcenter.command.Cmd;
+import eu.explorerseden.nicecontrolcenter.compat.CommandTree;
+import eu.explorerseden.nicecontrolcenter.core.Snd;
 
 /**
  * Slot Machines: placed from the built-in looks (/slots place), the lever costs points and spins the shelf above the
@@ -99,7 +99,7 @@ public final class SlotRuntime {
 	}
 
 	public static void register() {
-		CommandRegistrationCallback.EVENT.register((d, access, env) -> commands(d));
+		CommandTree.onRegister(d -> commands(d));
 		ServerLifecycleEvents.SERVER_STARTED.register(s -> {
 			server = s;
 			modified = -1;
@@ -389,7 +389,7 @@ public final class SlotRuntime {
 				: String.join(" · ", w.symbols.stream().map(SlotRuntime::symbolName).toList());
 		if (w.payout > 0) PointsStore.add(s.player.toString(), s.name, w.payout, "Slot Machine " + s.type.shown() + ": " + row);
 		boolean big = s.type.cost > 0 && w.payout >= s.type.cost * 10;
-		level.playSound(null, at, big ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE : SoundEvents.PLAYER_LEVELUP, SoundSource.BLOCKS, 0.8f, 1f);
+		level.playSound(null, at, big ? Snd.of("ui.toast.challenge_complete") : SoundEvents.PLAYER_LEVELUP, SoundSource.BLOCKS, 0.8f, 1f);
 		level.playSound(null, at, SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.BLOCKS, 0.8f, 1.2f);
 		// Sparkles in front of the reels; a big win bursts.
 		double fx = at.getX() + 0.5 + s.parts.front().getStepX() * 0.7, fy = at.getY() + 0.6, fz = at.getZ() + 0.5 + s.parts.front().getStepZ() * 0.7;
@@ -582,22 +582,22 @@ public final class SlotRuntime {
 
 	private static void commands(CommandDispatcher<CommandSourceStack> d) {
 		var admin = Permissions.require(PERMISSION, PermissionLevel.GAMEMASTERS);
-		d.register(Commands.literal("slots").requires(src -> {
+		d.register(Cmd.literal("slots").requires(src -> {
 			reloadNow();
 			return admin.test(src);
 		})
-				.then(Commands.literal("place").then(Commands.argument("type", StringArgumentType.word())
-						.suggests((ctx, b) -> SharedSuggestionProvider.suggest(settings.types.stream().map(t -> t.name), b))
+				.then(Cmd.literal("place").then(Cmd.argument("type", StringArgumentType.word())
+						.suggests((ctx, b) -> Cmd.suggest(settings.types.stream().map(t -> t.name), b))
 						.executes(ctx -> place(ctx, Slots.LOOKS.get(0)))
-						.then(Commands.argument("look", StringArgumentType.word()).suggests((ctx, b) -> SharedSuggestionProvider.suggest(Slots.LOOKS, b))
+						.then(Cmd.argument("look", StringArgumentType.word()).suggests((ctx, b) -> Cmd.suggest(Slots.LOOKS, b))
 								.executes(ctx -> place(ctx, StringArgumentType.getString(ctx, "look").toLowerCase(Locale.ROOT))))))
-				.then(Commands.literal("preview").then(Commands.argument("action", StringArgumentType.word())
-						.suggests((ctx, b) -> SharedSuggestionProvider.suggest(List.of("confirm", "cancel", "turn", "look", "forward", "back", "left", "right", "up", "down"), b))
+				.then(Cmd.literal("preview").then(Cmd.argument("action", StringArgumentType.word())
+						.suggests((ctx, b) -> Cmd.suggest(List.of("confirm", "cancel", "turn", "look", "forward", "back", "left", "right", "up", "down"), b))
 						.executes(ctx -> {
 							previewAction(ctx.getSource().getPlayerOrException(), StringArgumentType.getString(ctx, "action"));
 							return 1;
 						})))
-				.then(Commands.literal("remove").executes(ctx -> {
+				.then(Cmd.literal("remove").executes(ctx -> {
 					ServerPlayer p = ctx.getSource().getPlayerOrException();
 					Machine m = nearest(p);
 					if (m == null) return fail(ctx, "No slot machine within 6 blocks.");
@@ -607,8 +607,8 @@ public final class SlotRuntime {
 					ctx.getSource().sendSuccess(() -> Component.literal("Slot Machine removed."), true);
 					return 1;
 				}))
-				.then(Commands.literal("type").then(Commands.argument("type", StringArgumentType.word())
-						.suggests((ctx, b) -> SharedSuggestionProvider.suggest(settings.types.stream().map(t -> t.name), b))
+				.then(Cmd.literal("type").then(Cmd.argument("type", StringArgumentType.word())
+						.suggests((ctx, b) -> Cmd.suggest(settings.types.stream().map(t -> t.name), b))
 						.executes(ctx -> {
 							ServerPlayer p = ctx.getSource().getPlayerOrException();
 							Machine m = nearest(p);
@@ -620,7 +620,7 @@ public final class SlotRuntime {
 							ctx.getSource().sendSuccess(() -> Component.literal("That slot machine is now a " + t.shown() + "."), true);
 							return 1;
 						})))
-				.then(Commands.literal("list").executes(ctx -> {
+				.then(Cmd.literal("list").executes(ctx -> {
 					if (settings.machines.isEmpty()) {
 						ctx.getSource().sendSuccess(() -> Component.literal("No slot machines yet: /slots place <type> [look] (types are made in the panel, Games → Slot Machines)."), false);
 						return 1;

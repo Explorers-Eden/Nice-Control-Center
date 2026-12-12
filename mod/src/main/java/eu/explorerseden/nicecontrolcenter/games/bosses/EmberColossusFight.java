@@ -154,7 +154,7 @@ final class EmberColossusFight extends BossFight {
 	private void volley(LivingEntity from) {
 		List<ServerPlayer> ps = near(from.position(), 24);
 		if (ps.isEmpty()) return;
-		sound(from.position(), SoundEvents.BLAZE_SHOOT, 1.5f, 0.6f);
+		sound(from.position(), snd("entity.blaze.shoot"), 1.5f, 0.6f);
 		for (int i = 0; i < 3; i++) {
 			ServerPlayer p = ps.get(random.nextInt(ps.size()));
 			later(i * 5, () -> {
@@ -183,7 +183,7 @@ final class EmberColossusFight extends BossFight {
 	}
 
 	private void fireRing(Vec3 at, int radius) {
-		sound(at, SoundEvents.BLAZE_SHOOT, 2, 0.6f);
+		sound(at, snd("entity.blaze.shoot"), 2, 0.6f);
 		for (int i = 0; i < radius * 8; i++) {
 			double a = Math.PI * 2 * i / (radius * 8);
 			BlockPos b = groundAt(at.add(Math.cos(a) * radius, 1, Math.sin(a) * radius));

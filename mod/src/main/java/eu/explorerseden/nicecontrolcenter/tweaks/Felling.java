@@ -156,7 +156,7 @@ public final class Felling {
 				if (fel.animation) {
 					for (BlockPos leaf : looseLeaves(level, tree.leaves())) {
 						BlockState s = level.getBlockState(leaf);
-						for (ItemStack drop : Block.getDrops(s, level, leaf, null)) {
+						for (ItemStack drop : Block.getDrops(s, level, leaf, null, null, ItemStack.EMPTY)) {
 							ItemEntity item = new ItemEntity(level, leaf.getX() + 0.5, leaf.getY() + 0.5, leaf.getZ() + 0.5, drop);
 							item.setDefaultPickUpDelay();
 							drops.add(item);

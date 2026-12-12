@@ -97,6 +97,7 @@
 		"ClientBrandMixin",
 		"CollisionCapMixin",
 		"CommandQueueEntryMixin",
+		"CommandTreeMixin",
 		"BlockDisplayAccessor",
 		"DedicatedServerAccessor",
 		"DedicatedServerPauseMixin",

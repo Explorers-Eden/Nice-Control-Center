@@ -3,9 +3,9 @@ package eu.explorerseden.nicecontrolcenter.market;
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import eu.explorerseden.nicecontrolcenter.core.Plop;
+import eu.explorerseden.nicecontrolcenter.command.Cmd;
 
 /** /market: the market menu. */
 public final class MarketCommand {
@@ -15,7 +15,7 @@ public final class MarketCommand {
 	}
 
 	public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-		dispatcher.register(Commands.literal("market")
+		dispatcher.register(Cmd.literal("market")
 				.requires(eu.explorerseden.nicecontrolcenter.command.Everyone.unless(PERMISSION_USE))
 				.executes(ctx -> {
 					var player = ctx.getSource().getPlayerOrException();

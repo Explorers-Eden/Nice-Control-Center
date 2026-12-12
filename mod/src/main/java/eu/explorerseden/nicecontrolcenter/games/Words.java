@@ -3,7 +3,7 @@ package eu.explorerseden.nicecontrolcenter.games;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
@@ -24,7 +24,7 @@ public final class Words {
 	}
 
 	public static void register() {
-		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> names.add(handler.getPlayer().getGameProfile().name()));
+		ServerPlayerEvents.JOIN.register(player -> names.add(player.getGameProfile().name()));
 	}
 
 	/** Component.literal, in Title Case. */

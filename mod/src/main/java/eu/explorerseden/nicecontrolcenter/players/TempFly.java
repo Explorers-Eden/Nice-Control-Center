@@ -13,12 +13,10 @@ import java.util.UUID;
 import com.mojang.brigadier.context.CommandContext;
 
 import me.lucko.fabric.api.permissions.v0.Permissions;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.TimeArgument;
 import net.minecraft.network.chat.Component;
@@ -33,6 +31,8 @@ import eu.explorerseden.nicecontrolcenter.Json;
 import eu.explorerseden.nicecontrolcenter.NiceControlCenter;
 import eu.explorerseden.nicecontrolcenter.command.Everyone;
 import eu.explorerseden.nicecontrolcenter.core.PlayerActivity;
+import eu.explorerseden.nicecontrolcenter.command.Cmd;
+import eu.explorerseden.nicecontrolcenter.compat.CommandTree;
 
 /**
  * Flight time as a credit, for inside claims only. Admins give it with /reward fly &lt;players&gt; &lt;time&gt; (time like /tick:
@@ -67,8 +67,8 @@ public final class TempFly {
 	}
 
 	public static void register() {
-		CommandRegistrationCallback.EVENT.register((dispatcher, access, env) -> {
-			dispatcher.register(Commands.literal("fly")
+		CommandTree.onRegister(dispatcher -> {
+			dispatcher.register(Cmd.literal("fly")
 					.requires(Everyone.unless(PERMISSION_USE))
 					.executes(ctx -> toggle(ctx.getSource())));
 		});

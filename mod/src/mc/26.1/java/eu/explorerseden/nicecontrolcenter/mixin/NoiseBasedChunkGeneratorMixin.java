@@ -1,13 +1,11 @@
 package eu.explorerseden.nicecontrolcenter.mixin;
 
-import java.util.Set;
-
 import org.spongepowered.asm.mixin.Mixin;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 
-import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.biome.Biome;
@@ -37,16 +35,16 @@ public abstract class NoiseBasedChunkGeneratorMixin {
 		}
 	}
 
-	@WrapMethod(method = "buildSurface(Lnet/minecraft/world/level/chunk/ChunkAccess;Lnet/minecraft/world/level/levelgen/WorldGenerationContext;Lnet/minecraft/world/level/levelgen/RandomState;Lnet/minecraft/world/level/StructureManager;Lnet/minecraft/world/level/biome/BiomeManager;Lnet/minecraft/world/level/levelgen/blending/Blender;Ljava/util/Set;)V", require = 0)
+	@WrapMethod(method = "buildSurface(Lnet/minecraft/world/level/chunk/ChunkAccess;Lnet/minecraft/world/level/levelgen/WorldGenerationContext;Lnet/minecraft/world/level/levelgen/RandomState;Lnet/minecraft/world/level/StructureManager;Lnet/minecraft/world/level/biome/BiomeManager;Lnet/minecraft/core/Registry;Lnet/minecraft/world/level/levelgen/blending/Blender;)V", require = 0)
 	private void nicecontrolcenter$surface(ChunkAccess chunk, WorldGenerationContext context, RandomState random, StructureManager structures, BiomeManager biomes,
-			Blender blender, Set<Holder<Biome>> possible, Operation<Void> original) {
+			Registry<Biome> registry, Blender blender, Operation<Void> original) {
 		if (!WorldgenTracker.enabled()) {
-			original.call(chunk, context, random, structures, biomes, blender, possible);
+			original.call(chunk, context, random, structures, biomes, registry, blender);
 			return;
 		}
 		WorldgenTracker.enter();
 		try {
-			original.call(chunk, context, random, structures, biomes, blender, possible);
+			original.call(chunk, context, random, structures, biomes, registry, blender);
 		} finally {
 			WorldgenTracker.exitStage(WorldgenTracker.STAGE_SURFACE);
 		}

@@ -2154,7 +2154,7 @@
     ['gallery', 'Snowball gallery', 'Mobs walk past on lanes; hit them, spare the villagers.', 'quick'],
     ['chef', 'Cauldron chef', 'Cook what the cook NPC orders and serve it.', 'quick'],
     ['lava', 'Rising lava', 'Lava fills the tower from below; the last one standing wins.', 'quick'],
-    ['cubes', 'Sulfur Billiards', 'Punch sulfur cubes into holes; the last hit scores (Minecraft 26.3).', 'quick'],
+    ['cubes', 'Sulfur Billiards', 'Punch sulfur cubes into holes; the last hit scores (Minecraft 26.3 or newer).', 'quick'],
   ];
   /** Per card: the open tab (General, the game's own, Mobs, Bosses, Music, Rewards). */
   const gmTab = {};
@@ -2612,7 +2612,7 @@
         + field('cubePower', 'Punch strength (% of vanilla; at 100 a bouncy cube flies about 40 blocks)', num('cubePower', 10, 300))
         + field('cubeShove', 'Punching another player shoves them (no damage)', `<select data-g="cubeShove" data-bool="1"><option value="true" ${a.cubeShove !== false ? 'selected' : ''}>yes</option><option value="false" ${a.cubeShove === false ? 'selected' : ''}>no</option></select>`)
         + `<label class="pn-field pn-field-wide"><span>Cubes (one per line: <code>block=points wN</code>; the block the cube holds picks how it rolls, <code>wN</code> how often it comes; below 0 costs points)</span><textarea data-g="cubeBlocks" data-lines="1" rows="6" spellcheck="false" placeholder="minecraft:dirt=1 w4&#10;minecraft:soul_sand=-2">${esc((a.cubeBlocks || []).join('\n'))}</textarea></label>`
-        + '<p class="pn-hint pn-field-wide">Blocks: dirt, clay, mud rolls normally · planks and logs bounce · blue ice, packed ice, snow slide far · wool floats · soul sand is heavy · honeycomb block sticks · TNT is lit by the first punch and goes off (breaks nothing in the arena, hurts nobody). A cube scores the hole\'s points times its own for whoever punched it last; one that rolls in by itself scores nothing. Every cube shows its points: white 1, green 2, gold 3+, red costs. Needs Minecraft 26.3.</p>',
+        + '<p class="pn-hint pn-field-wide">Blocks: dirt, clay, mud rolls normally · planks and logs bounce · blue ice, packed ice, snow slide far (from 26.4 on, blue ice also freezes water it rolls over) · wool floats · soul sand is heavy · honeycomb block sticks · TNT is lit by the first punch and goes off (breaks nothing in the arena, hurts nobody). A cube scores the hole\'s points times its own for whoever punched it last; one that rolls in by itself scores nothing. Every cube shows its points: white 1, green 2, gold 3+, red costs. Needs Minecraft 26.3 or newer.</p>',
       lava: field('lavaSeconds', 'Seconds before the next layer at the start', num('lavaSeconds', 0.5, 120, 0.5)) + field('lavaSpeedUp', 'Faster each layer (s)', num('lavaSpeedUp', 0, 30, 0.05))
         + field('lavaFastest', 'Fastest (s)', num('lavaFastest', 0.5, 120, 0.5))
         + '<p class="pn-hint pn-field-wide">The lava fills the play box from its floor up, a layer at a time, only where there is air, and doesn\'t flow. Touching it is out. When it reaches the top, everyone still up made it. Afterwards all lava and fire in and near the box go, so build it of blocks that don\'t burn and don\'t put your own lava near it.</p>',
@@ -2954,7 +2954,7 @@
 
   /** Mobs to pick a voice from (any other mob id works too). */
   const NC_VOICES = [
-    'allay', 'bee', 'blaze', 'bogged', 'camel', 'cat', 'chicken', 'cow', 'creeper', 'drowned', 'enderman', 'evoker', 'fox', 'frog', 'ghast', 'goat',
+    'allay', 'bee', 'blaze', 'bogged', 'camel', 'cat', 'chicken', 'cow', 'creeper', 'drowned', 'enderman', 'evoker', 'fox', 'frog', 'frostbite', 'ghast', 'goat',
     'husk', 'iron_golem', 'llama', 'panda', 'parched', 'parrot', 'pig', 'piglin', 'piglin_brute', 'pillager', 'ravager', 'sheep', 'skeleton',
     'sniffer', 'snow_golem', 'spider', 'stray', 'villager', 'vindicator', 'wandering_trader', 'warden', 'witch', 'wither_skeleton', 'zombie',
     'zombie_villager', 'zombified_piglin'];

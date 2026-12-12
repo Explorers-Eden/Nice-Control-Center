@@ -111,7 +111,7 @@ final class CinderLordFight extends BossFight {
 				for (int t = 0; t < 25; t += 5) later(t, () -> telegraph(spot, 1.5, ParticleTypes.SMALL_FLAME));
 				later(25, () -> {
 					for (int h = 0; h < 6; h++) level.sendParticles(ParticleTypes.FLAME, spot.x, spot.y + h * 0.6, spot.z, 8, 0.4, 0.2, 0.4, 0.02);
-					sound(spot, SoundEvents.BLAZE_SHOOT, 1.5f, 0.6f);
+					sound(spot, snd("entity.blaze.shoot"), 1.5f, 0.6f);
 					for (ServerPlayer p : near(spot, 1.7)) {
 						p.hurtServer(level, level.damageSources().mobAttack(lord), 6);
 						p.igniteForSeconds(4);
@@ -121,7 +121,7 @@ final class CinderLordFight extends BossFight {
 		}
 		// Shields down: a spiral of eight fireballs every 3 s.
 		if (!shielded() && ticks % 60 == 0) {
-			sound(at, SoundEvents.BLAZE_SHOOT, 2, 0.5f);
+			sound(at, snd("entity.blaze.shoot"), 2, 0.5f);
 			double base = ticks / 60 * 0.4;
 			for (int i = 0; i < 8; i++) {
 				double a = base + Math.PI * 2 * i / 8;

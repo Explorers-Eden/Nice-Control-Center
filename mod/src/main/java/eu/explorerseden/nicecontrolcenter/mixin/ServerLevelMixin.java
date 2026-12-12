@@ -11,6 +11,7 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 
+import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -149,6 +150,21 @@ public abstract class ServerLevelMixin {
 		Tracker.enterPhase(Tracker.phase((ServerLevel) (Object) this, Phase.ENTITY_MANAGEMENT));
 		try {
 			original.call(manager);
+		} finally {
+			Tracker.exitPhase();
+		}
+	}
+
+	// 26.4+: where entities are is sent to players at the end of the world's tick (before, with the chunks).
+	@WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ChunkMap;sendEntityChanges()V"), require = 0)
+	private void nicecontrolcenter$entityTracking(ChunkMap chunks, Operation<Void> original) {
+		if (!Tracker.isActive()) {
+			original.call(chunks);
+			return;
+		}
+		Tracker.enterPhase(Tracker.phase((ServerLevel) (Object) this, Phase.ENTITY_MANAGEMENT));
+		try {
+			original.call(chunks);
 		} finally {
 			Tracker.exitPhase();
 		}

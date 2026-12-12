@@ -12,12 +12,10 @@ import java.util.UUID;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContext;
 
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
@@ -40,6 +38,8 @@ import net.minecraft.server.dialog.body.PlainMessage;
 import net.minecraft.server.dialog.input.SingleOptionInput;
 
 import eu.explorerseden.nicecontrolcenter.command.Everyone;
+import eu.explorerseden.nicecontrolcenter.command.Cmd;
+import eu.explorerseden.nicecontrolcenter.compat.CommandTree;
 
 /**
  * /party: a group of players (up to {@link #MAX}) who play together: dungeons and wave fights start for the whole
@@ -63,10 +63,11 @@ public final class Parties {
 	}
 
 	public static void register() {
-		CommandRegistrationCallback.EVENT.register((d, access, env) -> commands(d));
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-			UUID id = handler.player.getUUID();
-			if (id.equals(leaderOf.get(id))) disband(server, id, handler.player.getGameProfile().name() + " logged out; the party is over.");
+		CommandTree.onRegister(d -> commands(d));
+		ServerPlayerEvents.LEAVE.register(player -> {
+			MinecraftServer server = player.level().getServer();
+			UUID id = player.getUUID();
+			if (id.equals(leaderOf.get(id))) disband(server, id, player.getGameProfile().name() + " logged out; the party is over.");
 			else leave(server, id, true);
 		});
 		// Parties are for the game dimensions: leaving them is like logging out.
@@ -263,19 +264,19 @@ public final class Parties {
 	}
 
 	private static void commands(CommandDispatcher<CommandSourceStack> d) {
-		d.register(Commands.literal("party").requires(Everyone.unless("nicecontrolcenter.party.use"))
+		d.register(Cmd.literal("party").requires(Everyone.unless("nicecontrolcenter.party.use"))
 				.executes(ctx -> {
 					menu(ctx.getSource().getPlayerOrException(), null);
 					return 1;
 				})
-				.then(Commands.literal("list").executes(Parties::list))
-				.then(Commands.literal("create").executes(ctx -> reply(ctx, doCreate(ctx.getSource().getPlayerOrException()))))
-				.then(Commands.literal("invite").then(Commands.argument("player", EntityArgument.player())
+				.then(Cmd.literal("list").executes(Parties::list))
+				.then(Cmd.literal("create").executes(ctx -> reply(ctx, doCreate(ctx.getSource().getPlayerOrException()))))
+				.then(Cmd.literal("invite").then(Cmd.argument("player", EntityArgument.player())
 						.executes(ctx -> reply(ctx, doInvite(ctx.getSource().getServer(), ctx.getSource().getPlayerOrException(), EntityArgument.getPlayer(ctx, "player"))))))
-				.then(Commands.literal("accept").executes(ctx -> reply(ctx, doAccept(ctx.getSource().getServer(), ctx.getSource().getPlayerOrException()))))
-				.then(Commands.literal("leave").executes(ctx -> reply(ctx, doLeave(ctx.getSource().getServer(), ctx.getSource().getPlayerOrException()))))
-				.then(Commands.literal("disband").executes(ctx -> reply(ctx, doDisband(ctx.getSource().getServer(), ctx.getSource().getPlayerOrException()))))
-				.then(Commands.literal("kick").then(Commands.argument("player", EntityArgument.player())
+				.then(Cmd.literal("accept").executes(ctx -> reply(ctx, doAccept(ctx.getSource().getServer(), ctx.getSource().getPlayerOrException()))))
+				.then(Cmd.literal("leave").executes(ctx -> reply(ctx, doLeave(ctx.getSource().getServer(), ctx.getSource().getPlayerOrException()))))
+				.then(Cmd.literal("disband").executes(ctx -> reply(ctx, doDisband(ctx.getSource().getServer(), ctx.getSource().getPlayerOrException()))))
+				.then(Cmd.literal("kick").then(Cmd.argument("player", EntityArgument.player())
 						.executes(ctx -> reply(ctx, doKick(ctx.getSource().getServer(), ctx.getSource().getPlayerOrException(), EntityArgument.getPlayer(ctx, "player").getUUID()))))));
 	}
 

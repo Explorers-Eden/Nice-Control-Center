@@ -6,7 +6,6 @@ import eu.explorerseden.nicecontrolcenter.core.Plop;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
@@ -14,6 +13,7 @@ import net.minecraft.network.chat.HoverEvent;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.tree.CommandNode;
 import eu.explorerseden.nicecontrolcenter.NiceControlCenter;
+import eu.explorerseden.nicecontrolcenter.compat.CommandTree;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -50,7 +50,7 @@ public final class LinksCommand {
 		// later, so a name another mod registers after us is seen as taken.
 		registered.clear();
 		pending = true;
-		dispatcher.register(Commands.literal("info")
+		dispatcher.register(Cmd.literal("info")
 				.requires(Everyone.unless(PERMISSION_USE))
 				.executes(ctx -> {
 					Links.Settings l = links();
@@ -72,7 +72,7 @@ public final class LinksCommand {
 		if (now == modified && !pending) return;
 		modified = now;
 		pending = false;
-		CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
+		CommandDispatcher<CommandSourceStack> dispatcher = CommandTree.dispatcher(server);
 		List<Links.Custom> custom = links().custom;
 		boolean changed = false;
 		// All of ours go and come back, so a changed type, level or permission takes effect.
@@ -85,7 +85,9 @@ public final class LinksCommand {
 		}
 		addCustom(dispatcher, custom);
 		changed |= !registered.isEmpty();
-		if (changed) for (ServerPlayer p : server.getPlayerList().getPlayers()) server.getCommands().sendCommands(p);
+		if (!changed) return;
+		CommandTree.changed(server);
+		for (ServerPlayer p : server.getPlayerList().getPlayers()) server.getCommands().sendCommands(p);
 	}
 
 	/** Registers the own link commands that aren't there yet; names other commands already use are left alone. */
@@ -101,11 +103,11 @@ public final class LinksCommand {
 				java.util.function.Predicate<CommandSourceStack> who = c.level <= 0
 						? Everyone.unless(c.node())
 						: me.lucko.fabric.api.permissions.v0.Permissions.require(c.node(), net.minecraft.server.permissions.PermissionLevel.values()[Math.min(4, c.level)]);
-				var literal = Commands.literal(name).requires(who).executes(run);
+				var literal = Cmd.literal(name).requires(who).executes(run);
 				// Aliases take whatever follows as {args}.
-				if (c.type.equals("alias")) literal.then(Commands.argument("args", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+				if (c.type.equals("alias")) literal.then(Cmd.argument("args", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
 						.executes(ctx -> custom(ctx.getSource(), name, com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "args"))));
-				dispatcher.register(literal);
+				CommandTree.add(dispatcher, literal);
 				registered.put(name, run);
 			}
 		}

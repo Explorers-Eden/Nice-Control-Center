@@ -154,7 +154,7 @@ final class PandaGrandmasterFight extends BossFight {
 					}
 				}
 			}
-			sound(p.position(), SoundEvents.BAMBOO_PLACE, 2, 0.8f);
+			sound(p.position(), snd("block.bamboo.place"), 2, 0.8f);
 		}
 		// A snack every 25 s: sitting, eating, double damage.
 		if (ticks % 500 == 400) {

@@ -316,7 +316,7 @@ public final class Diagnoser {
 					reason = String.format(Locale.ROOT, "%s chunks loaded, %s waiting chunk tasks. Includes random ticks (crop growth, leaf decay) and mob spawning.",
 							count(kpi.counts().chunks), count(kpi.counts().chunkTasks));
 					hint = kpi.counts().chunkTasks > 200
-							? "Many chunks are being loaded or generated. Pre-generating the world (e.g. with Chunky) removes most of this."
+							? "Many chunks are being loaded or generated. Pre-generating the world (panel: World → Borders & reset) removes most of this."
 							: "Lower simulation-distance, reduce chunk loaders, or pre-generate the world.";
 					threshold = 15;
 				}
@@ -390,7 +390,7 @@ public final class Diagnoser {
 		out.add(new Finding(struggling ? Severity.WARN : Severity.INFO, "World generation",
 				"New terrain is being generated", 0, 0, reason.toString(),
 				"This runs on worker threads, so players wait for chunks rather than the tick slowing down. "
-						+ "Pre-generating the world (e.g. with Chunky) removes it. If one data pack's structure or feature dominates, it may be worth simplifying."));
+						+ "Pre-generating the world (panel: World → Borders & reset) removes it. If one data pack's structure or feature dominates, it may be worth simplifying."));
 
 		for (Views.TimingView source : w.sources()) {
 			if (source.id().equals("vanilla") || source.percent() < 25) {

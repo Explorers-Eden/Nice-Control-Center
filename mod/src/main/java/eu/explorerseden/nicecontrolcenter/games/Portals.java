@@ -11,7 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -64,9 +64,9 @@ public final class Portals {
 			if (t % 10 == 0) particles(server);
 			if (t % 40 == 0) labels(server, t % 200 == 0);
 		});
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-			holding.remove(handler.player.getUUID());
-			stepOffFirst.remove(handler.player.getUUID());
+		ServerPlayerEvents.LEAVE.register(player -> {
+			holding.remove(player.getUUID());
+			stepOffFirst.remove(player.getUUID());
 		});
 	}
 

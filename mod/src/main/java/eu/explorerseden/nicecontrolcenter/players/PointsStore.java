@@ -21,13 +21,11 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 
 import me.lucko.fabric.api.permissions.v0.Permissions;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.GameProfileArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -40,6 +38,8 @@ import eu.explorerseden.nicecontrolcenter.Json;
 import eu.explorerseden.nicecontrolcenter.NiceControlCenter;
 import eu.explorerseden.nicecontrolcenter.Points;
 import eu.explorerseden.nicecontrolcenter.command.Everyone;
+import eu.explorerseden.nicecontrolcenter.command.Cmd;
+import eu.explorerseden.nicecontrolcenter.compat.CommandTree;
 
 /**
  * The points balances (see {@link Points}): given by Rewards rules and /points, taken by the reward shops and /points.
@@ -68,7 +68,7 @@ public final class PointsStore {
 	}
 
 	public static void register() {
-		CommandRegistrationCallback.EVENT.register((d, access, env) -> commands(d));
+		CommandTree.onRegister(d -> commands(d));
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			modified = -1;
 			reload();
@@ -231,7 +231,7 @@ public final class PointsStore {
 
 	private static void commands(CommandDispatcher<CommandSourceStack> d) {
 		var admin = Permissions.require(PERMISSION, PermissionLevel.GAMEMASTERS);
-		d.register(Commands.literal("points").requires(Everyone.unless("nicecontrolcenter.points.use"))
+		d.register(Cmd.literal("points").requires(Everyone.unless("nicecontrolcenter.points.use"))
 				.executes(ctx -> {
 					ServerPlayer p = ctx.getSource().getPlayerOrException();
 					Points.Account a = data.accounts.get(p.getStringUUID());
@@ -245,7 +245,7 @@ public final class PointsStore {
 					ctx.getSource().sendSuccess(() -> Component.literal(b.toString()).withStyle(ChatFormatting.GOLD), false);
 					return (int) Math.min(Integer.MAX_VALUE, a == null ? 0 : a.balance);
 				})
-				.then(Commands.literal("top").executes(ctx -> {
+				.then(Cmd.literal("top").executes(ctx -> {
 					List<Points.Account> list = new ArrayList<>(data.accounts.values());
 					list.sort((x, y) -> Long.compare(y.balance, x.balance));
 					StringBuilder b = new StringBuilder(settings.name + ":");
@@ -255,14 +255,14 @@ public final class PointsStore {
 					ctx.getSource().sendSuccess(() -> Component.literal(b.toString()).withStyle(ChatFormatting.GOLD), false);
 					return 1;
 				}))
-				.then(Commands.literal("give").requires(admin).then(Commands.argument("players", GameProfileArgument.gameProfile())
-						.then(Commands.argument("amount", IntegerArgumentType.integer(1, 1_000_000_000)).executes(ctx -> give(ctx, ""))
-								.then(Commands.argument("reason", StringArgumentType.greedyString()).executes(ctx -> give(ctx, StringArgumentType.getString(ctx, "reason")))))))
-				.then(Commands.literal("take").requires(admin).then(Commands.argument("players", GameProfileArgument.gameProfile())
-						.then(Commands.argument("amount", IntegerArgumentType.integer(1, 1_000_000_000)).executes(ctx -> take(ctx, ""))
-								.then(Commands.argument("reason", StringArgumentType.greedyString()).executes(ctx -> take(ctx, StringArgumentType.getString(ctx, "reason")))))))
-				.then(Commands.literal("check").requires(admin).then(checkOps(Commands.argument("players", GameProfileArgument.gameProfile()).executes(PointsStore::show)
-						.then(Commands.argument("amount", IntegerArgumentType.integer(0, 1_000_000_000)).executes(ctx -> check(ctx, ">=")))))));
+				.then(Cmd.literal("give").requires(admin).then(Cmd.argument("players", GameProfileArgument.gameProfile())
+						.then(Cmd.argument("amount", IntegerArgumentType.integer(1, 1_000_000_000)).executes(ctx -> give(ctx, ""))
+								.then(Cmd.argument("reason", StringArgumentType.greedyString()).executes(ctx -> give(ctx, StringArgumentType.getString(ctx, "reason")))))))
+				.then(Cmd.literal("take").requires(admin).then(Cmd.argument("players", GameProfileArgument.gameProfile())
+						.then(Cmd.argument("amount", IntegerArgumentType.integer(1, 1_000_000_000)).executes(ctx -> take(ctx, ""))
+								.then(Cmd.argument("reason", StringArgumentType.greedyString()).executes(ctx -> take(ctx, StringArgumentType.getString(ctx, "reason")))))))
+				.then(Cmd.literal("check").requires(admin).then(checkOps(Cmd.argument("players", GameProfileArgument.gameProfile()).executes(PointsStore::show)
+						.then(Cmd.argument("amount", IntegerArgumentType.integer(0, 1_000_000_000)).executes(ctx -> check(ctx, ">=")))))));
 	}
 
 	private static String why(CommandContext<CommandSourceStack> ctx, String reason) {
@@ -314,7 +314,7 @@ public final class PointsStore {
 
 	private static com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, ?> checkOps(com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, ?> players) {
 		for (String op : CHECK_OPS) {
-			players.then(Commands.literal(op).then(Commands.argument("amount", IntegerArgumentType.integer(0, 1_000_000_000)).executes(ctx -> check(ctx, op))));
+			players.then(Cmd.literal(op).then(Cmd.argument("amount", IntegerArgumentType.integer(0, 1_000_000_000)).executes(ctx -> check(ctx, op))));
 		}
 		return players;
 	}

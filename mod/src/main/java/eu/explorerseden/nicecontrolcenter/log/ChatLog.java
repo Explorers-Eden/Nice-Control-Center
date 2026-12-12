@@ -20,6 +20,7 @@ import net.minecraft.network.chat.TextColor;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import eu.explorerseden.nicecontrolcenter.compat.Texts;
 
 /**
  * A copy of the in-game chat for the dashboard's Chat tab, with colors and formatting: everything
@@ -141,7 +142,7 @@ public final class ChatLog {
 	/** The message as styled runs, translations resolved like the server's language. */
 	private static List<Segment> segments(Component message) {
 		List<Segment> parts = new ArrayList<>();
-		message.visit((style, string) -> {
+		Texts.styled(message, (style, string) -> {
 			if (!string.isEmpty()) {
 				Segment next = segment(style, string);
 				Segment last = parts.isEmpty() ? null : parts.get(parts.size() - 1);
@@ -151,8 +152,7 @@ public final class ChatLog {
 					parts.add(next);
 				}
 			}
-			return Optional.empty();
-		}, Style.EMPTY);
+		});
 		return parts;
 	}
 

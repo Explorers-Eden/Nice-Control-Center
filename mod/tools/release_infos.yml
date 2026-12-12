@@ -6,6 +6,7 @@ Name: Nice Control Center
 Meta Data:
   Versions:
     # One jar per entry (built from versions/<entry>.properties); "26.1" covers 26.1, 26.1.1 and 26.1.2.
+    - 26.4
     - 26.3
     - 26.2
     - 26.1
@@ -14,5 +15,5 @@ Meta Data:
 
 Details:
   Version type: Release
-  Version number: 1.116.3
-  Version subtitle: "Release v1.116.3"
+  Version number: 1.117.0
+  Version subtitle: "Release v1.117.0"

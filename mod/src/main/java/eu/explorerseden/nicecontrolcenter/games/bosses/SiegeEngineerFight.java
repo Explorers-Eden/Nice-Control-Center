@@ -82,7 +82,7 @@ final class SiegeEngineerFight extends BossFight {
 					Vec3 d = t.getEyePosition().subtract(from).normalize().add(random.nextGaussian() * 0.06, random.nextGaussian() * 0.04 + 0.04, random.nextGaussian() * 0.06).scale(2.2);
 					spawn("minecraft:arrow", from.x, from.y, from.z, String.format(java.util.Locale.ROOT, "{pickup:0b,damage:1.2d,Motion:[%.3fd,%.3fd,%.3fd]}", d.x, d.y, d.z), false, true);
 				}
-				sound(from, SoundEvents.DISPENSER_LAUNCH, 2, 0.7f);
+				sound(from, snd("block.dispenser.launch"), 2, 0.7f);
 			}
 		}
 		// Mortar shells every 9 s on two players: a warned blast that breaks nothing.
@@ -115,7 +115,7 @@ final class SiegeEngineerFight extends BossFight {
 				}
 			}
 			level.sendParticles(ParticleTypes.CLOUD, at.x, at.y + 0.5, at.z, 20, 2, 0.3, 2, 0.02);
-			sound(at, SoundEvents.WOOD_PLACE, 2, 0.6f);
+			sound(at, snd("block.wood.place"), 2, 0.6f);
 		}
 		if (!rebuilt && share(engineer) <= 0.5f) {
 			rebuilt = true;

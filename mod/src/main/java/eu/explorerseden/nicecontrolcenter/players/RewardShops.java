@@ -14,14 +14,11 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
 import me.lucko.fabric.api.permissions.v0.Permissions;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -66,6 +63,8 @@ import eu.explorerseden.nicecontrolcenter.Rewards;
 import eu.explorerseden.nicecontrolcenter.log.ConsoleRunner;
 import eu.explorerseden.nicecontrolcenter.market.MarketStore;
 import eu.explorerseden.nicecontrolcenter.rewards.RewardActions;
+import eu.explorerseden.nicecontrolcenter.command.Cmd;
+import eu.explorerseden.nicecontrolcenter.compat.CommandTree;
 
 /**
  * Reward shops (see {@link Points}): NPCs (mannequins with the shop's skin) standing where the admin placed them; a
@@ -84,7 +83,7 @@ public final class RewardShops {
 	}
 
 	public static void register() {
-		CommandRegistrationCallback.EVENT.register((d, access, env) -> commands(d));
+		CommandTree.onRegister(d -> commands(d));
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			if (server.getTickCount() % 100 == 0) keep(server);
 			if (server.getTickCount() % 4 == 0) guard();
@@ -410,13 +409,13 @@ public final class RewardShops {
 
 	private static void commands(CommandDispatcher<CommandSourceStack> d) {
 		var admin = Permissions.require(PointsStore.PERMISSION, PermissionLevel.GAMEMASTERS);
-		var shopArg = (java.util.function.Supplier<com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String>>) () -> Commands.argument("shop", StringArgumentType.word())
-				.suggests((ctx, b) -> SharedSuggestionProvider.suggest(PointsStore.settings().shops.stream().map(x -> x.name), b));
-		d.register(Commands.literal("points").then(Commands.literal("shop").requires(src -> {
+		var shopArg = (java.util.function.Supplier<com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String>>) () -> Cmd.argument("shop", StringArgumentType.word())
+				.suggests((ctx, b) -> Cmd.suggest(PointsStore.settings().shops.stream().map(x -> x.name), b));
+		d.register(Cmd.literal("points").then(Cmd.literal("shop").requires(src -> {
 			PointsStore.reloadNow();
 			return admin.test(src);
 		})
-				.then(Commands.literal("create").then(Commands.argument("name", StringArgumentType.word()).executes(ctx -> {
+				.then(Cmd.literal("create").then(Cmd.argument("name", StringArgumentType.word()).executes(ctx -> {
 					ServerPlayer p = ctx.getSource().getPlayerOrException();
 					String name = StringArgumentType.getString(ctx, "name");
 					if (!name.matches("[A-Za-z0-9_-]{1,32}")) return fail(ctx, "One word: letters, digits, - and _.");
@@ -429,20 +428,20 @@ public final class RewardShops {
 					String npc = eu.explorerseden.nicecontrolcenter.npcs.NpcRuntime.addShopNpc(p, s);
 					return saved(ctx, "Made the shop " + name + " with an NPC here (" + npc + ", Community → NPCs). Add rewards: hold an item and /points shop item " + name + " <price> <name>, or in the panel (Rewards → Reward shops); its look is set on the NPC (Community → NPCs).");
 				})))
-				.then(Commands.literal("delete").then(shopArg.get().executes(ctx -> {
+				.then(Cmd.literal("delete").then(shopArg.get().executes(ctx -> {
 					Points.Shop s = shop(ctx);
 					if (s == null) return fail(ctx, "There's no such shop.");
 					PointsStore.settings().shops.remove(s);
 					return saved(ctx, "Removed the shop " + s.name + " and its NPCs.");
 				})))
-				.then(Commands.literal("npc")
-						.then(Commands.literal("add").then(shopArg.get().executes(ctx -> {
+				.then(Cmd.literal("npc")
+						.then(Cmd.literal("add").then(shopArg.get().executes(ctx -> {
 							Points.Shop s = shop(ctx);
 							if (s == null) return fail(ctx, "There's no such shop.");
 							String npc = eu.explorerseden.nicecontrolcenter.npcs.NpcRuntime.addShopNpc(ctx.getSource().getPlayerOrException(), s);
 							return saved(ctx, s.name + ": the NPC " + npc + " here opens it (Community → NPCs).");
 						})))
-						.then(Commands.literal("remove").executes(ctx -> {
+						.then(Cmd.literal("remove").executes(ctx -> {
 							if (true) return fail(ctx, "Shop NPCs are NPCs now: /npc remove <name> (or Community → NPCs).");
 							ServerPlayer p = ctx.getSource().getPlayerOrException();
 							Entity near = null;
@@ -454,7 +453,7 @@ public final class RewardShops {
 							near.discard();
 							return saved(ctx, s.name + ": NPC removed (" + s.npcs.size() + " left).");
 						})))
-				.then(Commands.literal("skin").then(shopArg.get().then(Commands.argument("texture", StringArgumentType.greedyString()).executes(ctx -> {
+				.then(Cmd.literal("skin").then(shopArg.get().then(Cmd.argument("texture", StringArgumentType.greedyString()).executes(ctx -> {
 					Points.Shop s = shop(ctx);
 					if (s == null) return fail(ctx, "There's no such shop.");
 					String t = StringArgumentType.getString(ctx, "texture").strip();
@@ -462,8 +461,8 @@ public final class RewardShops {
 					s.texture = t;
 					return saved(ctx, s.name + ": skin set; its NPCs change within a few seconds.");
 				}))))
-				.then(Commands.literal("item").then(shopArg.get().then(Commands.argument("price", IntegerArgumentType.integer(0, 1_000_000_000))
-						.then(Commands.argument("name", StringArgumentType.greedyString()).executes(ctx -> {
+				.then(Cmd.literal("item").then(shopArg.get().then(Cmd.argument("price", IntegerArgumentType.integer(0, 1_000_000_000))
+						.then(Cmd.argument("name", StringArgumentType.greedyString()).executes(ctx -> {
 							ServerPlayer p = ctx.getSource().getPlayerOrException();
 							Points.Shop s = shop(ctx);
 							if (s == null) return fail(ctx, "There's no such shop.");
@@ -481,7 +480,7 @@ public final class RewardShops {
 							PointsStore.settings().fill();
 							return saved(ctx, s.name + ": " + e.name + " (" + st.count + " × " + st.item.name + ") for " + Points.amount(PointsStore.settings(), e.price) + ".");
 						})))))
-				.then(Commands.literal("open").then(shopArg.get().executes(ctx -> {
+				.then(Cmd.literal("open").then(shopArg.get().executes(ctx -> {
 					Points.Shop s = shop(ctx);
 					if (s == null) return fail(ctx, "There's no such shop.");
 					open(ctx.getSource().getPlayerOrException(), s, null, null);

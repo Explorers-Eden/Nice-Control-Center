@@ -1,7 +1,5 @@
 package eu.explorerseden.nicecontrolcenter.pets;
 
-import com.google.gson.JsonParser;
-import com.mojang.serialization.JsonOps;
 import eu.explorerseden.nicecontrolcenter.Pets;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -80,7 +78,7 @@ final class PetBag {
 
 	private static ItemStack read(ServerPlayer player, String json) {
 		try {
-			return ItemStack.CODEC.parse(player.registryAccess().createSerializationContext(JsonOps.INSTANCE), JsonParser.parseString(json)).result().orElse(null);
+			return eu.explorerseden.nicecontrolcenter.core.StoredItems.read(player.registryAccess(), json);
 		} catch (RuntimeException e) {
 			return null;
 		}
@@ -88,7 +86,7 @@ final class PetBag {
 
 	private static String write(ServerPlayer player, ItemStack stack) {
 		if (stack.isEmpty()) return "";
-		return ItemStack.CODEC.encodeStart(player.registryAccess().createSerializationContext(JsonOps.INSTANCE), stack).getOrThrow().toString();
+		return eu.explorerseden.nicecontrolcenter.core.StoredItems.write(player.registryAccess(), stack).toString();
 	}
 
 	private static void giveBack(ServerPlayer player, ItemStack stack) {

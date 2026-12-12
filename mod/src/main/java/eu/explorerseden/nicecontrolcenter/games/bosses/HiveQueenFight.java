@@ -125,7 +125,7 @@ final class HiveQueenFight extends BossFight {
 				Vec3 spot = p.position();
 				for (int i = 0; i < 6; i++) later(i * 20, () -> level.sendParticles(ParticleTypes.DRIPPING_HONEY, spot.x, spot.y + 0.2, spot.z, 25, 1.4, 0.1, 1.4, 0));
 				for (ServerPlayer q : near(spot, 2.5)) effect(q, MobEffects.SLOWNESS, 120, 2);
-				sound(spot, SoundEvents.HONEY_BLOCK_PLACE, 1, 0.8f);
+				sound(spot, snd("block.honey_block.place"), 1, 0.8f);
 			}
 		}
 		// New bees every 20 s if the swarm is down to two.

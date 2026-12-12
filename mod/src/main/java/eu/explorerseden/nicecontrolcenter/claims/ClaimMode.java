@@ -1,7 +1,5 @@
 package eu.explorerseden.nicecontrolcenter.claims;
 
-import com.google.gson.JsonParser;
-import com.mojang.serialization.JsonOps;
 import eu.explorerseden.nicecontrolcenter.NiceControlCenter;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
@@ -185,7 +183,7 @@ public final class ClaimMode {
 
 	private static String encode(ServerPlayer player, ItemStack stack) {
 		try {
-			return ItemStack.CODEC.encodeStart(player.registryAccess().createSerializationContext(JsonOps.INSTANCE), stack).getOrThrow().toString();
+			return eu.explorerseden.nicecontrolcenter.core.StoredItems.write(player.registryAccess(), stack).toString();
 		} catch (RuntimeException e) {
 			// Can't keep it: better in a free spot on the ground than gone.
 			NiceControlCenter.LOGGER.warn("Claims: couldn't keep {}'s item for claim mode: {}", player.getPlainTextName(), e.toString());
@@ -196,7 +194,7 @@ public final class ClaimMode {
 
 	private static ItemStack decode(ServerPlayer player, String json) {
 		try {
-			return ItemStack.CODEC.parse(player.registryAccess().createSerializationContext(JsonOps.INSTANCE), JsonParser.parseString(json)).getOrThrow();
+			return eu.explorerseden.nicecontrolcenter.core.StoredItems.read(player.registryAccess(), json);
 		} catch (RuntimeException e) {
 			NiceControlCenter.LOGGER.warn("Claims: couldn't give {} back their item from claim mode: {} ({})", player.getPlainTextName(), e.toString(), json);
 			return ItemStack.EMPTY;

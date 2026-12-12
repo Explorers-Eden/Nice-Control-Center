@@ -19,7 +19,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -66,6 +66,7 @@ import eu.explorerseden.nicecontrolcenter.NiceControlCenter;
 import eu.explorerseden.nicecontrolcenter.claims.GameClaims;
 import eu.explorerseden.nicecontrolcenter.log.ConsoleRunner;
 import eu.explorerseden.nicecontrolcenter.rewards.RewardsControl;
+import eu.explorerseden.nicecontrolcenter.core.Snd;
 
 /**
  * Quick rounds (Games types ghasts, colorfloor, anvils, treasure, fishing, moles, targets, gallery, chef, lava): the first
@@ -210,8 +211,8 @@ public final class QuickRuntime {
 		UseBlockCallback.EVENT.register((player, level, hand, hit) -> hand == InteractionHand.MAIN_HAND && player instanceof ServerPlayer p && !level.isClientSide() && Moles.hit(p, hit.getBlockPos())
 				? InteractionResult.SUCCESS : InteractionResult.PASS);
 		PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, be) -> !(level instanceof ServerLevel sl) || !Moles.isMole(sl, pos) && !Targets.isTarget(sl, pos));
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-			ServerPlayer p = handler.player;
+		ServerPlayerEvents.LEAVE.register(p -> {
+			MinecraftServer server = p.level().getServer();
 			Round r = playing.get(p.getUUID());
 			if (r != null) out(server, r, p, null, false);
 			for (Round lobby : rounds.values()) if (lobby.state == State.LOBBY && lobby.players.remove(p.getUUID())) lobby.names.remove(p.getUUID());
@@ -887,7 +888,7 @@ public final class QuickRuntime {
 		r.colours++;
 		r.vanished++;
 		r.nextCallAt = now + 1500;
-		level.playSound(null, platform(a, 4), SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 1f, 0.8f);
+		level.playSound(null, platform(a, 4), Snd.of("block.glass.break"), SoundSource.PLAYERS, 1f, 0.8f);
 		if (r.vanished >= a.refillEvery) r.refillAt = now + 2000;
 		// A mob now and then, on a random block of a platform that's still there.
 		if (a.mobsEvery > 0 && r.colours % a.mobsEvery == 0 && !a.pool.isEmpty()) {
