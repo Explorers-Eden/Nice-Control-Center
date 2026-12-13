@@ -3,6 +3,11 @@
 pluginManagement {
 	repositories {
 		gradlePluginPortal()
+		// Google's copy of Maven Central first: Central answers CI builds with 429 Too Many Requests.
+		maven {
+			name = 'CentralMirror'
+			url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+		}
 		mavenCentral()
 	}
 }

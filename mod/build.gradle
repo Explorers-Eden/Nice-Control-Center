@@ -24,6 +24,14 @@ sourceSets {
 }
 
 repositories {
+	// Google's copy of Maven Central, put before the repositories Loom adds: Central answers parallel CI builds
+	// with 429 Too Many Requests.
+	def centralMirror = maven {
+		name = 'CentralMirror'
+		url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+	}
+	remove(centralMirror)
+	add(0, centralMirror)
 	// Mod Menu: optional, only for the in-game settings screen in singleplayer.
 	maven { url = "https://maven.terraformersmc.com/releases/" }
 }
