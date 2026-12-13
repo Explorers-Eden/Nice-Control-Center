@@ -32,8 +32,16 @@ repositories {
 	}
 	remove(centralMirror)
 	add(0, centralMirror)
-	// Mod Menu: optional, only for the in-game settings screen in singleplayer.
-	maven { url = "https://maven.terraformersmc.com/releases/" }
+	// Mod Menu: optional, only for the in-game settings screen in singleplayer. Only from its own repository:
+	// otherwise Central is asked first, and a 429 from it fails the build before this one is tried.
+	exclusiveContent {
+		forRepository {
+			maven { url = "https://maven.terraformersmc.com/releases/" }
+		}
+		filter {
+			includeGroup "com.terraformersmc"
+		}
+	}
 }
 
 dependencies {
