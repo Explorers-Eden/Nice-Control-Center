@@ -52,7 +52,7 @@
         const at = [...path, key];
         if (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length) {
           walk(v, at);
-        } else if (Array.isArray(v) && v.every((x) => typeof x === 'string')) {
+        } else if (Array.isArray(v) && v.every((x) => typeof x === 'string' && x !== '' && x === x.trim() && !x.includes('\n'))) {
           fields.push({ path: at, key, section, type: 'list', of: 'string', value: v.join('\n') });
         } else if (Array.isArray(v) && v.length && v.every((x) => typeof x === 'number')) {
           fields.push({ path: at, key, section, type: 'list', of: 'number', value: v.join('\n') });
@@ -76,6 +76,8 @@
     let section = '';
     let comments = [];
     if (ext === 'json') {
+      // Numbers past 15 digits (ids) lose digits in the browser: such files stay text.
+      if (/[:\[,]\s*-?\d{16,}/.test(text)) return null;
       let obj;
       try {
         obj = JSON.parse(text);
@@ -128,7 +130,7 @@
   function dirty() {
     if (!cm) return false;
     try {
-      return (mode === 'form' ? fromForm() : cm.getValue()) !== original;
+      return cm.getValue() !== original || (mode === 'form' && formChanged());
     } catch (e) {
       return true;
     }
@@ -136,6 +138,11 @@
 
   function markDirty() {
     $('ed-dirty').hidden = !dirty();
+  }
+
+  /** The form differs from how it looked when opened (a file laid out differently isn't changed by just looking). */
+  function formChanged() {
+    return form && fromForm() !== form.start;
   }
 
   function renderForm() {
@@ -201,9 +208,10 @@
       form = parseForm(path, cm.getValue());
       if (!form) return note('This file can only be edited as text right now (check it for errors).', false);
       renderForm();
+      form.start = fromForm();
     } else if (form) {
       try {
-        cm.setValue(fromForm());
+        if (formChanged()) cm.setValue(fromForm());
       } catch (err) {
         return note(err.message, false);
       }
@@ -226,7 +234,7 @@
     if (!editable) return;
     if (mode === 'form') {
       try {
-        cm.setValue(fromForm());
+        if (formChanged()) cm.setValue(fromForm());
       } catch (err) {
         return note(err.message, false);
       }
@@ -235,6 +243,7 @@
     try {
       await api('api/files/write', { path, text, force: !!forced });
       original = text;
+      if (mode === 'form' && form) form.start = fromForm();
       $('ed-force').hidden = true;
       note('Saved.', true);
       markDirty();

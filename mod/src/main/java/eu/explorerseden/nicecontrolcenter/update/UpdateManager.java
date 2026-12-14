@@ -645,10 +645,6 @@ public final class UpdateManager {
 	private static final java.util.regex.Pattern MC_TAG = java.util.regex.Pattern.compile("-mc([0-9][0-9.]*)$");
 	private static final java.util.regex.Pattern MC_NAME = java.util.regex.Pattern.compile("mc[0-9]+\\.[0-9]");
 
-	/**
-	 * The release's file for this Minecraft version, or null. A tag ending in -mc26.1 serves 26.1 and
-	 * 26.1.x; a file named after the Minecraft version wins; a file named after another one never fits.
-	 */
 	/** A file name without its numbers and extension: "Katters.Structures.v2.9.jar" → "katters.structures.v.". */
 	static String stem(String file) {
 		String name = file.toLowerCase(java.util.Locale.ROOT);
@@ -659,7 +655,11 @@ public final class UpdateManager {
 		return name.replaceAll("[0-9]+", "");
 	}
 
-	/** stem: only a file named like the installed one (null: any). */
+	/**
+	 * The release's file for this Minecraft version, or null. A tag ending in -mc26.1 serves 26.1 and
+	 * 26.1.x; a file named after the Minecraft version wins; a file named after another one never fits.
+	 * stem: only a file named like the installed one (null: any).
+	 */
 	private static JsonObject githubAsset(JsonObject release, String extension, String gameVersion, String stem) {
 		java.util.regex.Matcher tagMc = MC_TAG.matcher(str(release, "tag_name"));
 		boolean tagFits = false;

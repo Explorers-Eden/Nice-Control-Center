@@ -64,17 +64,26 @@ public final class Cleanup {
 		disabled(root.resolve(files.worldFolder()).resolve("datapacks"), out);
 		updates(root, out);
 		baks(root, out);
-		// World data nothing mentions any more; one search through mods and packs for all of it.
+		// World data nothing mentions any more; one search through mods and packs for all of it. Not without readable
+		// mods or while a Minecraft update has files moved aside: everything would look unmentioned.
+		if (mods.isEmpty() || updateRunning.get()) {
+			lastScan = index(out);
+			return out;
+		}
 		Set<String> probe = new HashSet<>();
 		dimensions(root, mods, probe, null, out);
 		worldData(root, mods, probe, null, out);
 		Set<String> hit = probe.isEmpty() ? Set.of() : mentioned(root, root.resolve(files.worldFolder()).normalize(), probe);
 		dimensions(root, mods, probe, hit, out);
 		worldData(root, mods, probe, hit, out);
-		java.util.Map<String, Item> paths = new java.util.HashMap<>();
-		for (Item i : out) paths.put(i.path(), i);
-		lastScan = paths;
+		lastScan = index(out);
 		return out;
+	}
+
+	private static java.util.Map<String, Item> index(List<Item> items) {
+		java.util.Map<String, Item> paths = new java.util.HashMap<>();
+		for (Item i : items) paths.put(i.path(), i);
+		return paths;
 	}
 
 	/** Only what the last scan listed can be trashed from this page. */
@@ -143,10 +152,16 @@ public final class Cleanup {
 	}
 
 	/** Ids and names of the installed mods, nested ones included, plus what they "provide". */
+	/** Mods, turned-off ones too: a mod turned off for now (no build for a new Minecraft yet) still owns its data. */
+	private static boolean modFile(Path f) {
+		String n = f.getFileName().toString();
+		return n.endsWith(".jar") || n.endsWith(".jar.disabled");
+	}
+
 	static Set<String> modKeys(Path modsDir) {
 		Set<String> keys = new HashSet<>();
 		try (Stream<Path> list = Files.list(modsDir)) {
-			for (Path jar : list.filter(f -> f.getFileName().toString().endsWith(".jar")).toList()) {
+			for (Path jar : list.filter(Cleanup::modFile).toList()) {
 				try (ZipFile zip = new ZipFile(jar.toFile())) {
 					readMod(zip.getEntry("fabric.mod.json") == null ? null : zip.getInputStream(zip.getEntry("fabric.mod.json")).readAllBytes(), keys);
 					for (ZipEntry e : java.util.Collections.list(zip.entries())) {
@@ -155,7 +170,7 @@ public final class Cleanup {
 				} catch (IOException | RuntimeException e) {
 					// Not a readable jar.
 				}
-				keys.add(key(jar.getFileName().toString().replaceAll("[-_+]?(mc)?[0-9][0-9.]*.*$", "")));
+				keys.add(key(jar.getFileName().toString().replaceFirst("\\.disabled$", "").replaceAll("[-_+]?(mc)?[0-9][0-9.]*.*$", "")));
 			}
 		} catch (IOException e) {
 			// No mods folder.
@@ -513,8 +528,7 @@ public final class Cleanup {
 	 * Takes the chosen entries out of their files, one write per file, a copy of each file as it was to the trash first.
 	 * Returns the paths done.
 	 */
-	@SuppressWarnings("unchecked")
-	public List<String> applyEdits(List<String> paths) throws IOException {
+	public List<String> applyEdits(List<String> paths, List<String> failed) {
 		java.util.Map<String, List<String>> byFile = new java.util.LinkedHashMap<>();
 		for (String p : paths) {
 			int hash = p.indexOf('#');
@@ -522,44 +536,53 @@ public final class Cleanup {
 		}
 		List<String> done = new ArrayList<>();
 		for (java.util.Map.Entry<String, List<String>> e : byFile.entrySet()) {
-			Path file = files.resolve(e.getKey());
-			files.checkWritable(file);
-			Nbt.Root root = Nbt.read(file);
-			Set<String> entries = new HashSet<>();
-			String kind = lastScan.get(e.getValue().get(0)).kind();
-			for (String p : e.getValue()) entries.add(p.substring(p.indexOf('#') + 1));
-			java.util.Map<String, Nbt.Tag> top = root.tag().compound();
-			switch (kind) {
-				case "scoreboard" -> {
-					java.util.Map<String, Nbt.Tag> data = top.get("data").compound();
-					list(data, "Objectives").removeIf(o -> entries.contains(((java.util.Map<String, Nbt.Tag>) o).get("Name").value()));
-					list(data, "PlayerScores").removeIf(o -> {
-						Nbt.Tag obj = ((java.util.Map<String, Nbt.Tag>) o).get("Objective");
-						return obj != null && entries.contains(obj.value());
-					});
-					Nbt.Tag slots = data.get("DisplaySlots");
-					if (slots != null && slots.compound() != null) slots.compound().values().removeIf(t -> entries.contains(t.value()));
-				}
-				case "storage" -> {
-					java.util.Map<String, Nbt.Tag> contents = top.get("data").compound().get("contents").compound();
-					for (String id : entries) contents.remove(id.substring(id.indexOf(':') + 1));
-				}
-				case "packlist" -> {
-					java.util.Map<String, Nbt.Tag> packs = top.get("Data").compound().get("DataPacks").compound();
-					list(packs, "Enabled").removeIf(entries::contains);
-					list(packs, "Disabled").removeIf(entries::contains);
-				}
-				default -> {
-					continue;
-				}
+			try {
+				if (applyEdits(e.getKey(), e.getValue())) done.addAll(e.getValue());
+			} catch (IOException | RuntimeException ex) {
+				for (String p : e.getValue()) failed.add(p + " (" + (ex.getMessage() == null ? ex.toString() : ex.getMessage()) + ")");
 			}
-			Path copy = file.resolveSibling(file.getFileName() + ".before-cleanup-" + System.currentTimeMillis());
-			Files.copy(file, copy);
-			files.trash(copy);
-			Nbt.write(file, root);
-			done.addAll(e.getValue());
 		}
 		return done;
+	}
+
+	@SuppressWarnings("unchecked")
+	private boolean applyEdits(String rel, List<String> chosen) throws IOException {
+		Path file = files.resolve(rel);
+		files.checkWritable(file);
+		Nbt.Root root = Nbt.read(file);
+		Set<String> entries = new HashSet<>();
+		String kind = lastScan.get(chosen.get(0)).kind();
+		for (String p : chosen) entries.add(p.substring(p.indexOf('#') + 1));
+		java.util.Map<String, Nbt.Tag> top = root.tag().compound();
+		switch (kind) {
+			case "scoreboard" -> {
+				java.util.Map<String, Nbt.Tag> data = top.get("data").compound();
+				list(data, "Objectives").removeIf(o -> entries.contains(((java.util.Map<String, Nbt.Tag>) o).get("Name").value()));
+				list(data, "PlayerScores").removeIf(o -> {
+					Nbt.Tag obj = ((java.util.Map<String, Nbt.Tag>) o).get("Objective");
+					return obj != null && entries.contains(obj.value());
+				});
+				Nbt.Tag slots = data.get("DisplaySlots");
+				if (slots != null && slots.compound() != null) slots.compound().values().removeIf(t -> entries.contains(t.value()));
+			}
+			case "storage" -> {
+				java.util.Map<String, Nbt.Tag> contents = top.get("data").compound().get("contents").compound();
+				for (String id : entries) contents.remove(id.substring(id.indexOf(':') + 1));
+			}
+			case "packlist" -> {
+				java.util.Map<String, Nbt.Tag> packs = top.get("Data").compound().get("DataPacks").compound();
+				list(packs, "Enabled").removeIf(entries::contains);
+				list(packs, "Disabled").removeIf(entries::contains);
+			}
+			default -> {
+				return false;
+			}
+		}
+		Path copy = file.resolveSibling(file.getFileName() + ".before-cleanup-" + System.currentTimeMillis());
+		Files.copy(file, copy);
+		files.trash(copy);
+		Nbt.write(file, root);
+		return true;
 	}
 
 	private static Item withForget(Item i, List<String> forget) {
@@ -605,13 +628,14 @@ public final class Cleanup {
 	}
 
 	/** Skipped when looking for mentions: pictures, sounds, structures, fonts. */
-	private static final List<String> MEDIA = List.of(".png", ".jpg", ".jpeg", ".gif", ".ogg", ".wav", ".mp3", ".nbt", ".ttf", ".otf", ".bin", ".psd");
+	private static final List<String> MEDIA = List.of(".png", ".jpg", ".jpeg", ".gif", ".ogg", ".wav", ".mp3", ".nbt", ".ttf", ".otf", ".bin", ".psd",
+			".so", ".dll", ".dylib", ".jnilib", ".exe");
 
 	/** The ids a mod (nested jars and built-in packs included) or a data pack of the world defines or holds as text. */
 	private static Set<String> mentioned(Path root, Path world, Set<String> ids) {
 		Set<String> hit = new HashSet<>();
 		try (Stream<Path> list = Files.list(root.resolve("mods"))) {
-			for (Path jar : list.filter(f -> f.getFileName().toString().endsWith(".jar")).toList()) {
+			for (Path jar : list.filter(Cleanup::modFile).toList()) {
 				try (InputStream in = Files.newInputStream(jar)) {
 					mentionedIn(in, ids, hit, 0);
 				} catch (IOException | RuntimeException e) {
@@ -635,7 +659,7 @@ public final class Cleanup {
 							if (!media(rel) && Files.size(f) < (64 << 20)) holds(Files.readAllBytes(f), ids, hit);
 						}
 					}
-				} else if (name.endsWith(".zip") || name.endsWith(".jar")) {
+				} else if (name.endsWith(".zip") || name.endsWith(".jar") || name.endsWith(".zip.disabled")) {
 					try (InputStream in = Files.newInputStream(pack)) {
 						mentionedIn(in, ids, hit, 0);
 					} catch (IOException | RuntimeException e) {

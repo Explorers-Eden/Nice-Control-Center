@@ -56,6 +56,8 @@ public final class EnchantmentLore {
 			if (!(player instanceof ServerPlayer p) || !TweaksControl.settings().books.readable) return InteractionResult.PASS;
 			ItemStack stack = p.getItemInHand(hand);
 			if (!stack.is(Items.ENCHANTED_BOOK)) return InteractionResult.PASS;
+			// From the off hand only with nothing in the main hand: not every right-click with a tool.
+			if (hand == net.minecraft.world.InteractionHand.OFF_HAND && !p.getMainHandItem().isEmpty()) return InteractionResult.PASS;
 			open(p, stack);
 			return InteractionResult.SUCCESS;
 		});

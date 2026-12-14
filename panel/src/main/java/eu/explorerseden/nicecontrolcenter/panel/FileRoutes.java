@@ -325,12 +325,8 @@ final class FileRoutes {
 			List<String> edits = paths.stream().filter(leftovers::isEdit).toList();
 			List<String> edited = new ArrayList<>();
 			if (!edits.isEmpty()) {
-				try {
-					edited.addAll(leftovers.applyEdits(edits));
-					audit.log(me.name(), "files.cleanup", "Took out " + String.join(", ", edited) + " (copies of the files as they were in .panel-trash)", clientIp(ctx));
-				} catch (IOException | RuntimeException e) {
-					for (String rel : edits) failed.add(rel + " (" + (e.getMessage() == null ? e.toString() : e.getMessage()) + ")");
-				}
+				edited.addAll(leftovers.applyEdits(edits, failed));
+				if (!edited.isEmpty()) audit.log(me.name(), "files.cleanup", "Took out " + String.join(", ", edited) + " (copies of the files as they were in .panel-trash)", clientIp(ctx));
 			}
 			for (String rel : paths) {
 				if (edits.contains(rel)) continue;
