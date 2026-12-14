@@ -37,17 +37,54 @@
     return null;
   }
 
-  /** Fields a form view can show: key/value lines (properties, flat TOML) or a JSON object of plain values. */
-  function parseForm(p, text, flatJson) {
+  /** More fields than this make a form too long to be of use: text it is. */
+  const MAX_FIELDS = 600;
+
+  /**
+   * A JSON object's fields, nested objects as sections ("tabList › dimensions"): plain values as switches, numbers
+   * and text; lists of plain values one per line; anything else (lists of objects) as a small JSON box of its own.
+   */
+  function jsonFields(obj) {
+    const fields = [];
+    const walk = (o, path) => {
+      const section = path.join(' › ');
+      for (const [key, v] of Object.entries(o)) {
+        const at = [...path, key];
+        if (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length) {
+          walk(v, at);
+        } else if (Array.isArray(v) && v.every((x) => typeof x === 'string')) {
+          fields.push({ path: at, key, section, type: 'list', of: 'string', value: v.join('\n') });
+        } else if (Array.isArray(v) && v.length && v.every((x) => typeof x === 'number')) {
+          fields.push({ path: at, key, section, type: 'list', of: 'number', value: v.join('\n') });
+        } else if (v && typeof v === 'object') {
+          fields.push({ path: at, key, section, type: 'json', value: JSON.stringify(v, null, 2) });
+        } else {
+          fields.push({ path: at, key, section, type: typeof v === 'boolean' ? 'bool' : typeof v === 'number' ? 'number' : 'text', value: v ?? '', wasNull: v === null });
+        }
+        if (fields.length > MAX_FIELDS) return;
+      }
+    };
+    walk(obj, []);
+    return fields;
+  }
+
+  /** Fields a form view can show: key/value lines (properties, flat TOML) or a JSON object (nested ones too). */
+  function parseForm(p, text) {
     const ext = extOf(p);
     const lines = text.split('\n');
     const fields = [];
     let section = '';
     let comments = [];
-    if (ext === 'json' && flatJson) {
-      const obj = JSON.parse(text);
-      for (const [key, value] of Object.entries(obj)) fields.push({ key, value, type: typeof value === 'boolean' ? 'bool' : typeof value === 'number' ? 'number' : 'text', json: true });
-      return fields.length ? { kind: 'json', fields, indent: (text.match(/\n([ \t]+)"/) || [])[1] || '  ' } : null;
+    if (ext === 'json') {
+      let obj;
+      try {
+        obj = JSON.parse(text);
+      } catch (e) {
+        return null;
+      }
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+      const found = jsonFields(obj);
+      return found.length && found.length <= MAX_FIELDS ? { kind: 'json', fields: found, base: obj, indent: (text.match(/\n([ \t]+)"/) || [])[1] || '  ' } : null;
     }
     if (ext !== 'properties' && ext !== 'toml') return null;
     lines.forEach((line, i) => {
@@ -77,15 +114,6 @@
     return fields.length ? { kind: ext, fields } : null;
   }
 
-  const flatJsonObject = (text) => {
-    try {
-      const o = JSON.parse(text);
-      return o && typeof o === 'object' && !Array.isArray(o) && Object.values(o).every((v) => v === null || typeof v !== 'object');
-    } catch (e) {
-      return false;
-    }
-  };
-
   let cm = null;
   let original = '';
   let mode = 'text';
@@ -98,7 +126,12 @@
   }
 
   function dirty() {
-    return cm && (mode === 'form' ? fromForm() : cm.getValue()) !== original;
+    if (!cm) return false;
+    try {
+      return (mode === 'form' ? fromForm() : cm.getValue()) !== original;
+    } catch (e) {
+      return true;
+    }
   }
 
   function markDirty() {
@@ -115,6 +148,11 @@
     $('ed-form').innerHTML = [...groups].map(([g, list]) => (g ? `<h5>${esc(g)}</h5>` : '') + list.map(([f, i]) => {
       const label = `<span>${esc(f.key)}${f.comment ? `<span class="pn-comment">${esc(f.comment)}</span>` : ''}</span>`;
       if (f.type === 'bool') return `<label class="np-form-row">${label}<span class="np-switch"><input type="checkbox" data-field="${i}" ${f.value ? 'checked' : ''} ${editable ? '' : 'disabled'}><span></span></span></label>`;
+      if (f.type === 'list' || f.type === 'json') {
+        const rows = Math.min(f.type === 'json' ? 14 : 8, Math.max(2, String(f.value).split('\n').length + (f.type === 'list' ? 1 : 0)));
+        const hint = f.type === 'list' ? 'One per line.' : 'JSON.';
+        return `<label class="np-form-row ed-wide"><span>${esc(f.key)}<span class="pn-comment">${hint}</span></span><textarea class="${f.type === 'json' ? 'ed-json' : ''}" rows="${rows}" spellcheck="false" data-field="${i}" ${editable ? '' : 'readonly'}>${esc(f.value)}</textarea></label>`;
+      }
       return `<label class="np-form-row">${label}<input type="${f.type === 'number' ? 'number' : 'text'}" step="any" data-field="${i}" value="${esc(f.value)}" ${editable ? '' : 'readonly'}></label>`;
     }).join('')).join('');
   }
@@ -127,8 +165,26 @@
     });
     const text = cm.getValue();
     if (form.kind === 'json') {
-      const obj = {};
-      form.fields.forEach((f) => { obj[f.key] = f.value; });
+      // Into a copy of the file as it was read, so key order and anything the form doesn't show stay as they are.
+      const obj = structuredClone(form.base);
+      for (const f of form.fields) {
+        let v = f.value;
+        if (f.type === 'list') {
+          v = String(v).split('\n').map((x) => x.trim()).filter(Boolean);
+          if (f.of === 'number') v = v.map(Number);
+        } else if (f.type === 'json') {
+          try {
+            v = JSON.parse(v);
+          } catch (e) {
+            throw new Error(`${f.path.join(' › ')} isn't valid JSON: ${e.message}`);
+          }
+        } else if (f.type === 'text' && f.wasNull && v === '') {
+          v = null;
+        }
+        let at = obj;
+        for (const k of f.path.slice(0, -1)) at = at[k];
+        at[f.path[f.path.length - 1]] = v;
+      }
       return JSON.stringify(obj, null, form.indent) + (text.endsWith('\n') ? '\n' : '');
     }
     const lines = text.split('\n');
@@ -142,11 +198,15 @@
   function setMode(next) {
     if (next === mode) return;
     if (next === 'form') {
-      form = parseForm(path, cm.getValue(), extOf(path) === 'json' && flatJsonObject(cm.getValue()));
+      form = parseForm(path, cm.getValue());
       if (!form) return note('This file can only be edited as text right now (check it for errors).', false);
       renderForm();
     } else if (form) {
-      cm.setValue(fromForm());
+      try {
+        cm.setValue(fromForm());
+      } catch (err) {
+        return note(err.message, false);
+      }
     }
     mode = next;
     $('ed-code').hidden = mode !== 'text';
@@ -164,7 +224,13 @@
 
   async function save(forced) {
     if (!editable) return;
-    if (mode === 'form') cm.setValue(fromForm());
+    if (mode === 'form') {
+      try {
+        cm.setValue(fromForm());
+      } catch (err) {
+        return note(err.message, false);
+      }
+    }
     const text = cm.getValue();
     try {
       await api('api/files/write', { path, text, force: !!forced });
@@ -224,7 +290,7 @@
     });
     cm.on('change', markDirty);
     $('ed-save').hidden = !editable;
-    $('ed-modes').hidden = !(() => { try { return parseForm(path, data.text, data.flatJson); } catch (e) { return false; } })();
+    $('ed-modes').hidden = !(() => { try { return parseForm(path, data.text); } catch (e) { return false; } })();
     $('ed-info').textContent = `${data.format || 'text'} · ${new Date(data.time).toLocaleString()}${editable ? '' : ' · read-only'}`;
     cm.focus();
   }

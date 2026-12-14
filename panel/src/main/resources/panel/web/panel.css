@@ -204,6 +204,9 @@
 .ed-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ed-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ed-code { flex: 1; min-height: 0; }
+.ed-form .ed-wide { grid-template-columns: 1fr; align-items: start; }
+.ed-form textarea { width: 100%; min-width: 0; resize: vertical; font-family: var(--mono); font-size: var(--fs-sm); color: var(--text);
+  background: rgba(var(--ink),.06); border: 1px solid rgba(var(--ink),.12); border-radius: 8px; padding: 5px 8px; }
 .ed-code .CodeMirror { height: 100%; font-family: var(--mono); font-size: var(--fs-base); line-height: 1.55; }
 .ed-form { flex: 1; max-height: none; padding: 12px 20px; }
 .ed-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; padding: 6px 16px; font-size: var(--fs-xs); color: var(--faint); background: var(--nav); border-top: 1px solid rgba(var(--ink),.08); }
