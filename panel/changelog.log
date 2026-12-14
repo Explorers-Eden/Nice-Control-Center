@@ -1,4 +1,5 @@
 ## 1.99.0
+- Server → Clean up (new): leftovers of removed mods (config files and folders no installed mod is named like), turned-off mods and data packs, old update files, the editor's .bak copies and dimensions the server no longer has (with their Distant Horizons data; one that world_gen_settings.dat still keeps for a removed pack comes out of it too), ticked and moved to the trash. Trash size, Empty trash and Log cleanup moved here from Files
 - Versions → Check the mods: mods and data packs linked to GitHub in Updates (update_github) are checked against their GitHub releases for the new Minecraft version, like Modrinth mods: update, keep or turn off, swapped in the same step and put back if the server doesn't start. A repository with several variants picks the one named like the installed file
 - Gameplay → Items & tools: switch for readable enchanted books (mod 1.119.0)
 - File editor: the form view also works for nested JSON configs (the mod's own files, most mod configs): sections for nested settings, lists one entry per line, lists of objects as small JSON boxes; saving keeps the file's layout of keys

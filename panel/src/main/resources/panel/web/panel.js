@@ -215,6 +215,8 @@
         { tab: 'backups', label: 'Backups', perm: 'backup.view', desc: 'Copies of the world and server to go back to.' }] },
       { id: 'files', hue: '#f5c451', label: 'Files', icon: 'bi-folder2-open', subs: [
         { tab: 'files', label: 'All files', perm: 'files.read', desc: 'Everything in the server folder.' }] },
+      { id: 'housekeeping', hue: '#f87171', label: 'Clean up', icon: 'bi-stars', subs: [
+        { tab: 'housekeeping', label: 'Clean up', perm: 'files.read', desc: 'Leftovers of removed mods, turned-off files, old update files and logs, and the trash.' }] },
       { id: 'updates', hue: '#6ee7b7', label: 'Updates', icon: 'bi-cloud-arrow-down', subs: [
         { tab: 'versions', label: 'Minecraft', perm: 'server.view', desc: 'Move the server to another Minecraft version, with the mods to match.' },
         { tab: 'mod:updates', label: 'Mods', perm: 'dashboard.view', desc: 'Newer versions of the installed mods and the resource pack.' }] },
@@ -661,7 +663,8 @@
     if (panel === 'dashboard') showDashboard(tab.slice(4));
     if (tab === 'backups') loadBackups();
     if (tab === 'java') loadMemory();
-    if (tab === 'files') { loadFiles(); loadCleanup(); loadTrash(); }
+    if (tab === 'files') loadFiles();
+    if (tab === 'housekeeping') { loadLeftovers(); loadCleanup(); loadTrash(); }
     if (tab === 'configs') loadConfigs();
     if (tab === 'versions') loadVersions(true);
     if (tab === 'discord') loadDiscord();
@@ -5295,9 +5298,78 @@
     if (!confirm(`Delete everything in .panel-trash for good? (${$('pn-trash-size').textContent.replace('Trash: ', '')})`)) return;
     try {
       await api('api/files/trash/empty', {});
-      filesNote('Trash emptied.', true);
+      formMsg('pn-hk-msg', 'Trash emptied.', true);
     } catch (err) {
-      filesNote(err.message, false);
+      formMsg('pn-hk-msg', err.message, false);
+    }
+    loadTrash();
+  });
+
+  // ── Server → Clean up: leftovers ─────────────────────────────────────
+
+  const HK_KINDS = {
+    leftover: ['bi-puzzle', 'Leftovers of removed mods'],
+    disabled: ['bi-toggle-off', 'Turned-off mods and packs'],
+    updates: ['bi-clock-history', 'Old update files'],
+    bak: ['bi-file-earmark-diff', 'Earlier versions from the file editor (.bak)'],
+    dimension: ['bi-globe2', 'Dimensions the server no longer has'],
+  };
+  let hkItems = [];
+
+  async function loadLeftovers() {
+    formMsg('pn-hk-msg', 'Looking…', true);
+    try {
+      const data = await api('api/cleanup/scan');
+      hkItems = data.items;
+      $('pn-hk-dims').textContent = data.dimensionsListed
+        ? `Dimensions are compared with the ones the server loaded at its last start (${dateTime(data.dimensionsListed)}). Start the server once after removing a mod or pack before you clean up its dimension. Some mods create dimensions only when someone goes there: check the list before it goes.`
+        : 'Dimensions show up here after the server has started once with Nice Control Center 1.119.0 or newer; until then only those the world settings keep for removed packs are listed.';
+      formMsg('pn-hk-msg', hkItems.length ? `${hkItems.length} found, ${bytes(hkItems.reduce((n, i) => n + i.size, 0))} together.` : 'Nothing to clean up.', true);
+    } catch (err) {
+      hkItems = [];
+      formMsg('pn-hk-msg', err.message, false);
+    }
+    const write = can('files.write');
+    $('pn-hk-groups').innerHTML = Object.entries(HK_KINDS).map(([kind, [icon, title]]) => {
+      const list = hkItems.filter((i) => i.kind === kind);
+      if (!list.length) return '';
+      return `<h4 class="pn-subhead pn-hk-head"><i class="bi ${icon}"></i> ${esc(title)} <small>${list.length} · ${bytes(list.reduce((n, i) => n + i.size, 0))}</small></h4>
+        <div class="np-table-wrap"><table class="np-table pn-file-table pn-hk-table">
+          <thead><tr><th class="pn-check">${write ? `<input type="checkbox" data-hk-all="${kind}" aria-label="Select all ${esc(title)}">` : ''}</th><th>Path</th><th class="num">Size</th><th>Changed</th></tr></thead>
+          <tbody>${list.map((i) => `<tr><td class="pn-check">${write ? `<input type="checkbox" data-hk="${esc(i.path)}" data-kind="${kind}">` : ''}</td>
+            <td class="name"><code>${esc(i.path)}</code><small>${esc(i.note)}</small></td><td class="num">${bytes(i.size)}</td><td>${i.time ? esc(dateTime(i.time)) : ''}</td></tr>`).join('')}</tbody>
+        </table></div>`;
+    }).join('');
+    hkChosen();
+  }
+
+  function hkChosen() {
+    const picked = [...$('pn-hk-groups').querySelectorAll('[data-hk]:checked')].map((c) => c.dataset.hk);
+    const size = hkItems.filter((i) => picked.includes(i.path)).reduce((n, i) => n + i.size, 0);
+    $('pn-hk-trash').disabled = !picked.length;
+    $('pn-hk-chosen').textContent = picked.length ? `${picked.length} chosen, ${bytes(size)}` : '';
+    return picked;
+  }
+
+  $('pn-hk-groups').addEventListener('change', (e) => {
+    const all = e.target.closest('[data-hk-all]');
+    if (all) $('pn-hk-groups').querySelectorAll(`[data-kind="${all.dataset.hkAll}"]`).forEach((c) => { c.checked = all.checked; });
+    hkChosen();
+  });
+  $('pn-hk-scan').addEventListener('click', loadLeftovers);
+  $('pn-hk-trash').addEventListener('click', async () => {
+    const paths = hkChosen();
+    if (!paths.length || !confirm(`Move ${paths.length} item${paths.length === 1 ? '' : 's'} to the trash? They stay there for 7 days (heap dumps and files of 1 GB or more are deleted for good).`)) return;
+    try {
+      const r = await api('api/cleanup/trash', { paths });
+      const parts = [];
+      if (r.trashed.length) parts.push(`${r.trashed.length} moved to the trash`);
+      if (r.deletedForGood.length) parts.push(`${r.deletedForGood.length} deleted for good (too big for the trash)`);
+      if (r.failed.length) parts.push(`not moved: ${r.failed.join(', ')}`);
+      await loadLeftovers();
+      formMsg('pn-hk-msg', parts.join('; ') || 'Nothing moved.', !r.failed.length);
+    } catch (err) {
+      formMsg('pn-hk-msg', err.message, false);
     }
     loadTrash();
   });

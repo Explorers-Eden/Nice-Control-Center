@@ -65,6 +65,11 @@ public class NiceControlCenter implements ModInitializer {
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(eu.explorerseden.nicecontrolcenter.command.LinksCommand::tick);
 
 		ServerLifecycleEvents.SERVER_STARTED.register(NiceControlCenter::start);
+		ServerLifecycleEvents.SERVER_STARTED.register(eu.explorerseden.nicecontrolcenter.core.DimensionList::write);
+		// Dimensions some mods add while the server runs.
+		net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents.LOAD.register((srv, level) -> {
+			if (srv.isReady()) eu.explorerseden.nicecontrolcenter.core.DimensionList.write(srv);
+		});
 		// Under the panel: Discord linking at login, chat and game events for the Discord bridge.
 		eu.explorerseden.nicecontrolcenter.web.PanelBridge.register();
 		// Land claims (off until switched on in the panel or config/nicecontrolcenter-claims.json).

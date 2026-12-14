@@ -33,10 +33,12 @@ final class FileRoutes {
 
 	private final ServerFiles files;
 	private final LogCleanup cleanup;
+	private final Cleanup leftovers;
 	private final Audit audit;
 	private final Jobs jobs;
 
-	FileRoutes(ServerFiles files, LogCleanup cleanup, Audit audit, Jobs jobs) {
+	FileRoutes(ServerFiles files, LogCleanup cleanup, Cleanup leftovers, Audit audit, Jobs jobs) {
+		this.leftovers = leftovers;
 		this.jobs = jobs;
 		this.files = files;
 		this.cleanup = cleanup;
@@ -307,6 +309,46 @@ final class FileRoutes {
 			audit.log(me.name(), "files.cleanup.settings", next.rules.stream().map(r -> r.folder + "/" + r.pattern + " > " + r.maxAgeDays + " d"
 					+ (r.enabled ? "" : " (off)")).reduce((a, b) -> a + ", " + b).orElse("no rules") + (next.daily ? ", daily" : ", manual only"), clientIp(ctx));
 			json(ctx, cleanup.view());
+		}));
+		// ── Server → Clean up: leftovers of removed mods, turned-off files, old update files, .bak copies ──
+		routes.get("/api/cleanup/scan", guard(Permissions.FILES_READ, (ctx, me) -> json(ctx, Map.of("items", leftovers.scan(), "trash", files.trashSize(), "dimensionsListed", leftovers.dimensionsListed()))));
+		routes.post("/api/cleanup/trash", guard(Permissions.FILES_WRITE, (ctx, me) -> {
+			List<String> paths = strings(body(ctx), "paths");
+			if (paths == null || paths.isEmpty()) {
+				error(ctx, HttpStatus.BAD_REQUEST, "Nothing chosen.");
+				return;
+			}
+			List<String> trashed = new ArrayList<>();
+			List<String> gone = new ArrayList<>();
+			List<String> failed = new ArrayList<>();
+			for (String rel : paths) {
+				// Only what the scan listed: this page can't be used to delete anything else.
+				if (!leftovers.listed(rel)) {
+					failed.add(rel + " (scan again)");
+					continue;
+				}
+				try {
+					Path p = files.resolve(rel);
+					files.checkWritable(p);
+					// A dimension the world settings keep: out of world_gen_settings.dat first, or it comes back.
+					List<String> forget = leftovers.forgets(rel);
+					if (!forget.isEmpty()) {
+						leftovers.forget(forget);
+						audit.log(me.name(), "files.cleanup", "Took " + String.join(", ", forget) + " out of world_gen_settings.dat", clientIp(ctx));
+						if (!Files.exists(p)) {
+							trashed.add(rel);
+							continue;
+						}
+					}
+					if (!Files.exists(p)) continue;
+					(files.trash(p) ? trashed : gone).add(rel);
+				} catch (IOException | RuntimeException e) {
+					failed.add(rel + " (" + (e.getMessage() == null ? e.toString() : e.getMessage()) + ")");
+				}
+			}
+			if (!trashed.isEmpty()) audit.log(me.name(), "files.cleanup", String.join(", ", trashed) + " (to .panel-trash, kept 7 days)", clientIp(ctx));
+			if (!gone.isEmpty()) audit.log(me.name(), "files.cleanup", String.join(", ", gone) + " (deleted for good)", clientIp(ctx));
+			json(ctx, Map.of("ok", true, "trashed", trashed, "deletedForGood", gone, "failed", failed, "trash", files.trashSize()));
 		}));
 		routes.post("/api/cleanup/run", guard(Permissions.FILES_WRITE, (ctx, me) -> {
 			List<LogCleanup.Candidate> deleted = cleanup.run();

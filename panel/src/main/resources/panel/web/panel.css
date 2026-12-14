@@ -1315,3 +1315,9 @@ dialog.pn-confirm .np-form-actions { justify-content: center; gap: 10px; }
 .pn-pk-reactions td { vertical-align: top; }
 .pn-gm-week { display: block; margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(var(--ink),.08); }
 .pn-gm-week .bi { color: #7ab8ff; margin-right: 4px; }
+
+/* Server → Clean up */
+.pn-hk-head { display: flex; align-items: baseline; gap: 8px; margin: 18px 0 6px; }
+.pn-hk-head small { color: var(--faint); font-weight: 500; }
+.pn-hk-table td.name code { display: block; word-break: break-all; }
+.pn-hk-table td.name small { display: block; color: var(--muted); font-size: var(--fs-xs); margin-top: 2px; }

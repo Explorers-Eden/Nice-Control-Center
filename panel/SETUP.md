@@ -73,7 +73,12 @@ The templates set up a daily restart at 04:00 (backup first, then a 5-minute cou
   - Simple files can be switched to **Form**: switches, numbers and text, with the comments as hints, while the file's layout and comments are kept.
   - The previous version stays as `<file>.bak`.
   - Most mods read their config at start, so restart afterwards.
-- **Log cleanup** (Files tab): deletes files older than N days in `logs/`, `crash-reports/` and `debug/`, with a preview. It runs daily after 05:00; `latest.log` is never touched.
+- **Clean up** (Server group): what the server can do without, listed for you to tick; what you tick goes to `.panel-trash`.
+  - Leftovers of removed mods: files and folders in `config/` and folders in the server folder that no installed mod is named like.
+  - Turned-off mods and data packs (`.disabled`), old update files (the mod's update backups, server launchers not in use, the panel's version update leftovers) and the editor's `.bak` copies.
+  - Dimensions the server no longer has, with their Distant Horizons data: folders under `world/dimensions` the last start didn't load (the mod lists them at each start), and dimensions that `world_gen_settings.dat` still keeps for a removed mod or pack. Those come out of that file too (a copy goes to the trash), or Minecraft would keep loading them. Stop the server first.
+  - **Trash:** its size and **Empty trash**.
+  - **Log cleanup:** deletes files older than N days in `logs/`, `crash-reports/` and `debug/`, with a preview. It runs daily after 05:00; `latest.log` is never touched.
 
 ## Versions
 

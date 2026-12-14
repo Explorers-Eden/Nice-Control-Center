@@ -358,7 +358,7 @@ public final class Panel {
 			new OpsRoutes(backups, scheduler, audit).register(routes);
 			Jobs jobs = new Jobs();
 			jobs.register(routes);
-			new FileRoutes(files, cleanup, audit, jobs).register(routes);
+			new FileRoutes(files, cleanup, new Cleanup(files, () -> settings.serverJar, () -> Boolean.TRUE.equals(versions.status().get("running"))), audit, jobs).register(routes);
 			new VersionRoutes(versions).register(routes);
 			new LogRoutes(serverDir).register(routes);
 			new CodeOfConduct(serverDir, audit).register(routes);

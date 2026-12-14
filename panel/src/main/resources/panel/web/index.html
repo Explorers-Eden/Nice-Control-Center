@@ -301,8 +301,29 @@
 						</table></div>
 						<div class="pn-drop-hint">Drop files here to upload them into this folder</div>
 					</div>
-					<p class="np-card-intro pn-hint">Deleted files go to <code>.panel-trash</code> for 7 days; heap dumps and files of 1 GB or more are deleted right away. While the server runs, the world folder can't be changed. SFTP: port 2022 with your panel login.</p>
+					<p class="np-card-intro pn-hint">Deleted files go to <code>.panel-trash</code> for 7 days (Server → Clean up empties it sooner); heap dumps and files of 1 GB or more are deleted right away. While the server runs, the world folder can't be changed. SFTP: port 2022 with your panel login.</p>
+				</section>
+			</div>
+
+			<div class="np-tab-panel" data-tab="housekeeping" hidden>
+				<section class="np-card">
+					<h3 class="np-card-title"><i class="bi bi-stars"></i> Leftovers</h3>
+					<p class="np-card-intro">What the server can do without: config files and folders of mods that are gone, turned-off mods and packs, files kept from updates and the file editor's <code>.bak</code> copies, and dimensions of mods or packs that are gone (with their Distant Horizons data; one the world settings still list is taken out of them too). Tick what goes; it moves to <code>.panel-trash</code> for 7 days (heap dumps and files of 1 GB or more are deleted right away). A config is only listed when no installed mod is named anything like it, but have a look before it goes. While the server runs, nothing in the world folder can be moved, dimensions included.</p>
+					<div class="np-form-actions">
+						<button type="button" class="np-btn small" id="pn-hk-scan"><i class="bi bi-arrow-clockwise"></i> Scan again</button>
+						<span class="np-form-msg" id="pn-hk-msg"></span>
+					</div>
+					<div id="pn-hk-groups"></div>
+					<p class="pn-hint" id="pn-hk-dims"></p>
 					<div class="np-form-actions" data-perm="files.write">
+						<button type="button" class="np-btn danger" id="pn-hk-trash" disabled><i class="bi bi-trash3"></i> Move to trash</button>
+						<span class="pn-hint" id="pn-hk-chosen"></span>
+					</div>
+				</section>
+				<section class="np-card" data-perm="files.write">
+					<h3 class="np-card-title"><i class="bi bi-trash"></i> Trash</h3>
+					<p class="np-card-intro">Everything deleted in the panel stays in <code>.panel-trash</code> for 7 days, then goes for good. Emptying it frees the space now.</p>
+					<div class="np-form-actions" >
 						<span class="pn-hint" id="pn-trash-size"></span>
 						<button type="button" class="np-btn small danger" id="pn-trash-empty" hidden><i class="bi bi-trash3"></i> Empty trash</button>
 					</div>
