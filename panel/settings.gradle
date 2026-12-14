@@ -2,13 +2,14 @@
 // serves them, and a build without a filled Gradle cache (Docker, CI) can't find them there.
 pluginManagement {
 	repositories {
-		gradlePluginPortal()
-		// Google's copy of Maven Central first: Central answers CI builds with 429 Too Many Requests.
+		// Google's copy of Maven Central first: Central answers CI builds with 429 Too Many Requests. The plugin portal
+		// comes last: it passes library requests on to Central, and after one 429 there Gradle turns the portal off.
 		maven {
 			name = 'CentralMirror'
 			url = 'https://maven-central.storage-download.googleapis.com/maven2/'
 		}
 		mavenCentral()
+		gradlePluginPortal()
 	}
 }
 
