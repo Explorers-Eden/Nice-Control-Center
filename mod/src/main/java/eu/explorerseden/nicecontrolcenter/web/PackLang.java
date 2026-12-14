@@ -90,6 +90,11 @@ public final class PackLang {
 		}
 	}
 
+	/** A data pack's English text for this key, or null. */
+	public static String text(String key) {
+		return texts.get(key);
+	}
+
 	/** The message as plain text, with data pack translations filled in. */
 	public static String plain(Component message) {
 		StringBuilder out = new StringBuilder();

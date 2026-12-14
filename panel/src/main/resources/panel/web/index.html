@@ -345,7 +345,7 @@
 				</section>
 				<section class="np-card" data-perm="versions.manage">
 					<h3 class="np-card-title"><i class="bi bi-arrow-up-circle"></i> Change version</h3>
-					<p class="np-card-intro">Swaps the server and mod files and starts the server; if it doesn't come up, the old files go back. Minecraft can't go back to an older version, but with a backup, Undo below brings everything back, the world included.</p>
+					<p class="np-card-intro">Swaps the server and mod files and starts the server; if it doesn't come up, the old files go back. Mods are checked on Modrinth; mods and data packs linked to GitHub in Updates are checked against their GitHub releases. Minecraft can't go back to an older version, but with a backup, Undo below brings everything back, the world included.</p>
 					<div class="pn-form-cols">
 						<label class="pn-field">Minecraft<select id="pn-mc"></select></label>
 						<label class="pn-field">Fabric Loader<select id="pn-loader"></select></label>
@@ -357,7 +357,7 @@
 					</div>
 					<div id="pn-mod-plan" hidden>
 						<div class="np-table-wrap"><table class="np-table">
-							<thead><tr><th>Mod</th><th>Now</th><th>For the new version</th><th>Do</th></tr></thead>
+							<thead><tr><th>Mod or pack</th><th>Now</th><th>For the new version</th><th>Do</th></tr></thead>
 							<tbody id="pn-mod-rows"></tbody>
 						</table></div>
 						<p class="np-card-intro pn-hint">Mods turned off get a <code>.disabled</code> ending (Fabric skips them); rename them back in Files to turn them on again. "Not on Modrinth" means the panel can't check that mod; it stays as it is.</p>
@@ -981,6 +981,7 @@
 						<label class="np-form-row"><span>Dispensers place blocks<span class="pn-comment">Placed in front instead of dropped, also seeds, redstone dust and string. TNT, shulker boxes and the like work as before, droppers still drop, and never into someone else's claim.</span></span><span class="np-switch"><input type="checkbox" name="dispensers.placeBlocks"><span></span></span></label>
 						<label class="np-form-row"><span>Dispensers play goat horns<span class="pn-comment">A powered dispenser with a goat horn in it blows the horn and keeps it, as loud and far as a player would. Then it waits as long as a player has to, so a redstone clock can't keep it blaring.</span></span><span class="np-switch"><input type="checkbox" name="dispensers.goatHorns"><span></span></span></label>
 						<label class="np-form-row"><span>Craft suspicious sand and gravel<span class="pn-comment">Sand or gravel plus any one item in a crafting grid gives suspicious sand or gravel holding that item, with all its enchantments, name and contents; brushing it gives the item back. Suspicious sand and gravel can't go inside. Replaces the per-item recipes of Nice Things.</span></span><span class="np-switch"><input type="checkbox" name="crafting.suspiciousBlocks"><span></span></span></label>
+						<label class="np-form-row"><span>Readable enchanted books<span class="pn-comment">Right-click an enchanted book: a window shows each enchantment with its highest level, what it does and a bit of lore. Texts for the vanilla enchantments are built in; data packs and mods add their own with Enchantment Lore's text keys (Enchantments Encore does). Replaces the Enchantment Lore mod.</span></span><span class="np-switch"><input type="checkbox" name="books.readable"><span></span></span></label>
 					</div>
 				</section>
 				<div class="pn-sticky-save">

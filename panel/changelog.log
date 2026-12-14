@@ -1,3 +1,6 @@
+## 1.99.0
+- Versions → Check the mods: mods and data packs linked to GitHub in Updates (update_github) are checked against their GitHub releases for the new Minecraft version, like Modrinth mods: update, keep or turn off, swapped in the same step and put back if the server doesn't start. A repository with several variants picks the one named like the installed file
+- Gameplay → Items & tools: switch for readable enchanted books (mod 1.119.0)
 ## 1.98.0
 - Minecraft 26.4: the web map leaves out half-generated chunks again (the field was renamed in the world files) and knows the new blocks' colors
 - Stopping the server while it is still starting also works on 26.4, which can turn console commands away until it is up

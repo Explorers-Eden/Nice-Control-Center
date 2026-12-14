@@ -140,6 +140,7 @@ Things a data pack can't do, switched on in the panel (**Tweaks**, or `config/ni
 - **Grindstone to books:** an enchanted item and a book give an enchanted book with the item's enchantments, for levels.
 - **Silk touch spawners:** spawners mined with Silk Touch keep their mob, with a tool wear multiplier.
 - **Saplings plant themselves** after a set time; **bone meal** also grows sugar cane, cactus, nether wart, lily pads, vines and flowers.
+- **Readable enchanted books:** right-click an enchanted book to read each enchantment's highest level, what it does and a bit of lore (texts with Enchantment Lore's keys from data packs and mods, vanilla ones built in from [Enchantment Lore](https://modrinth.com/mod/enchantment-lore), MIT).
 - **Loyalty tridents** come back from the void, and **@mentions** in chat plop for the mentioned player (and ping offline players on Discord through the panel).
 
 ## Only with the panel

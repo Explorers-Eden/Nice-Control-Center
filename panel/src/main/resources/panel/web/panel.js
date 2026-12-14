@@ -5648,7 +5648,7 @@
 
   async function checkMods() {
     const mc = $('pn-mc').value;
-    formMsg('pn-versions-msg', 'Checking the mods on Modrinth…', true);
+    formMsg('pn-versions-msg', 'Checking the mods on Modrinth and GitHub…', true);
     try {
       const data = await api('api/versions/check', { mc, loader: $('pn-loader').value });
       versionState.plan = data.mods;
@@ -5656,9 +5656,9 @@
     } catch (err) {
       return formMsg('pn-versions-msg', err.message, false);
     }
-    $('pn-mod-rows').innerHTML = versionState.plan.map((m) => `<tr data-mod="${esc(m.file)}">
-      <td class="name">${esc(m.name)}<small>${esc(m.file)}</small></td><td>${esc(m.version || '')}</td>
-      <td><span class="pn-status ${esc(m.status)}">${esc(STATUS_LABEL[m.status] || m.status)}</span>${m.newVersion ? ' ' + esc(m.newVersion) : ''}
+    $('pn-mod-rows').innerHTML = versionState.plan.map((m) => `<tr data-mod="${esc(m.key || m.file)}">
+      <td class="name">${esc(m.name)}${m.kind === 'datapack' ? ' <span class="np-chip">data pack</span>' : ''}${m.source === 'github' ? ' <span class="np-chip" title="Linked to GitHub in Updates; checked against its releases"><i class="bi bi-github"></i> GitHub</span>' : ''}<small>${esc(m.file)}</small></td><td>${esc(m.version || '')}</td>
+      <td><span class="pn-status ${esc(m.status)}">${esc(m.source === 'github' && m.status === 'unknown' ? 'GitHub didn\'t answer' : (STATUS_LABEL[m.status] || m.status))}</span>${m.newVersion ? ' ' + esc(m.newVersion) : ''}
         ${m.needsLoader ? `<br><span class="pn-status missing">needs Fabric Loader ${esc(m.needsLoader)}</span>` : ''}</td>
       <td><select class="pn-plan-select">${['keep', 'update', 'disable'].filter((a) => a !== 'update' || m.status === 'update')
         .map((a) => `<option value="${a}" ${a === m.action ? 'selected' : ''}>${{ keep: 'keep as is', update: 'update', disable: 'turn off' }[a]}</option>`).join('')}</select></td></tr>`).join('')
@@ -5674,7 +5674,7 @@
     const loader = $('pn-loader').value;
     const actions = {};
     $('pn-mod-rows').querySelectorAll('[data-mod]').forEach((row) => { actions[row.dataset.mod] = row.querySelector('select').value; });
-    const blocked = (versionState.plan || []).filter((m) => m.needsLoader && actions[m.file] !== 'disable');
+    const blocked = (versionState.plan || []).filter((m) => m.needsLoader && actions[m.key || m.file] !== 'disable');
     if (blocked.length && !confirm(`${blocked.map((m) => m.name).join(', ')} need${blocked.length === 1 ? 's' : ''} a newer Fabric Loader than ${loader}. The server will most likely not start and the update will be rolled back. Continue anyway?`)) return;
     const off = Object.values(actions).filter((a) => a === 'disable').length;
     const upd = Object.values(actions).filter((a) => a === 'update').length;

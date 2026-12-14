@@ -15,7 +15,7 @@ import java.util.Map;
  * Gameplay tweaks that need the server mod (a data pack can't do them), kept in
  * config/nicecontrolcenter-tweaks.json: anvil limits, nether portals in any shape, tree felling and vein
  * mining, the AFK tag and the tab list, chat mentions, the grindstone, spawners, saplings, bone meal, tridents, dispensers, iron golems,
- * crops in the rain, Mending repairs at the anvil, suspicious sand and gravel crafting and AFK players at night. Written by the panel, read by the mod when the file changes;
+ * crops in the rain, Mending repairs at the anvil, suspicious sand and gravel crafting, readable enchanted books and AFK players at night. Written by the panel, read by the mod when the file changes;
  * Minecraft-free so both compile it. Everything is off until switched on, and vanilla clients work.
  */
 public final class Tweaks {
@@ -260,6 +260,11 @@ public final class Tweaks {
 		public boolean suspiciousBlocks = false;
 	}
 
+	public static final class Books {
+		/** Right-click an enchanted book: a window shows each enchantment's level, description and lore (Enchantment Lore texts). */
+		public boolean readable = false;
+	}
+
 	/** Nice Actions homes and game claims. */
 	public static final class Homes {
 		/** Dimensions where Nice Actions homes may be set; empty = everywhere. */
@@ -308,6 +313,7 @@ public final class Tweaks {
 		public Crops crops = new Crops();
 		public Mending mending = new Mending();
 		public Crafting crafting = new Crafting();
+		public Books books = new Books();
 		public Sleep sleep = new Sleep();
 		public Homes homes = new Homes();
 		public AntiXray antiXray = new AntiXray();
@@ -330,6 +336,7 @@ public final class Tweaks {
 			if (crops == null) crops = new Crops();
 			if (mending == null) mending = new Mending();
 			if (crafting == null) crafting = new Crafting();
+			if (books == null) books = new Books();
 			if (sleep == null) sleep = new Sleep();
 			if (homes == null) homes = new Homes();
 			homes.dimensions = ids(homes.dimensions);

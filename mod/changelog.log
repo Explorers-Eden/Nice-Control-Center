@@ -1,4 +1,7 @@
 # Minecraft Version(s): 26.1–26.4
+## 1.119.0
+- Readable enchanted books (Gameplay → Items & tools, off by default): right-click an enchanted book and a window shows each of its enchantments with the highest level, what it does and a bit of lore, like the Enchantment Lore mod, which isn't needed any more. The texts of the vanilla enchantments are built in (from Enchantment Lore, MIT; Lunge's are new); data packs and mods add their own with Enchantment Lore's text keys, as Enchantments Encore does. An enchantment without a text shows what it goes on and what it can't be combined with
+- Updates from GitHub: in a repository that releases several variants (Katters Structures: full, only villages, only dungeons…), the file named like the installed one is picked, not just the newest release's
 ## 1.118.0
 - The mod on its own (without the panel) leaves out the market and inbox, games (mini-games, wave arenas, dungeons, Rogue Runs, slot machines), rewards and points, NPCs and pets: their commands (/market, /inbox, /perks, /reward, /fly, /game, /party, /dungeon, /rogue, /slots, /points, /npc, /pets), the dungeon and Rogue Runs dimensions, and the market, pets and rewards on the dashboard's player card. They're set up in the panel and only come with it. Land claims, waypoint hubs, Discord and the gameplay tweaks stay
 ## 1.117.0

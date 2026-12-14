@@ -74,6 +74,7 @@ public final class TweaksControl {
 		BoneMeal.register();
 		Mentions.register();
 		BetterMending.register();
+		EnchantmentLore.register();
 	}
 
 	/** Reads the file again if it changed (also called from the dashboard API, which works while the server is paused). */

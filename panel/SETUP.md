@@ -84,9 +84,10 @@ The templates set up a daily restart at 04:00 (backup first, then a 5-minute cou
   - works as it is
   - update available
   - no version yet
-  - not on Modrinth: the panel can't check it, so it stays as it is
+  - not on Modrinth: the panel can't check it, so it stays as it is, unless it is linked to GitHub in Updates (`update_github`); then its GitHub releases are checked
   - needs a newer Fabric Loader
-- **Your choice per mod:** update, keep, or turn off. Turned-off mods get a `.disabled` ending; rename them back in Files to turn them on again.
+- **Data packs** linked to GitHub in Updates are in the list too.
+- **Your choice per mod or pack:** update, keep, or turn off. Turned-off files get a `.disabled` ending; rename them back in Files to turn them on again.
 - **The update itself:**
   1. Backup.
   2. Download and verify the new launcher and mod files.

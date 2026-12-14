@@ -586,15 +586,24 @@ public final class UpdateManager {
 		JsonObject asset = null;
 		// Not /releases/latest: a repo that publishes one release per Minecraft version (tags ending
 		// in -mc<version>) marks just one of them as latest, which may be for another Minecraft version.
-		for (JsonElement element : Sources.githubReleases(repo)) {
-			JsonObject candidate = element.getAsJsonObject();
-			if (candidate.get("draft").getAsBoolean() || candidate.get("prerelease").getAsBoolean()) {
-				continue;
+		// A repo with several variants as separate releases (Katters Structures: full, only villages, …): the file named
+		// like the installed one (numbers left out) first; any fitting file only when none is.
+		JsonArray releases = Sources.githubReleases(repo);
+		String stem = stem(item.file().getFileName().toString());
+		for (boolean sameName : new boolean[] {true, false}) {
+			for (JsonElement element : releases) {
+				JsonObject candidate = element.getAsJsonObject();
+				if (candidate.get("draft").getAsBoolean() || candidate.get("prerelease").getAsBoolean()) {
+					continue;
+				}
+				JsonObject match = githubAsset(candidate, extension, gameVersion, sameName ? stem : null);
+				if (match != null) {
+					release = candidate;
+					asset = match;
+					break;
+				}
 			}
-			JsonObject match = githubAsset(candidate, extension, gameVersion);
-			if (match != null) {
-				release = candidate;
-				asset = match;
+			if (asset != null) {
 				break;
 			}
 		}
@@ -640,7 +649,18 @@ public final class UpdateManager {
 	 * The release's file for this Minecraft version, or null. A tag ending in -mc26.1 serves 26.1 and
 	 * 26.1.x; a file named after the Minecraft version wins; a file named after another one never fits.
 	 */
-	private static JsonObject githubAsset(JsonObject release, String extension, String gameVersion) {
+	/** A file name without its numbers and extension: "Katters.Structures.v2.9.jar" → "katters.structures.v.". */
+	static String stem(String file) {
+		String name = file.toLowerCase(java.util.Locale.ROOT);
+		int dot = name.lastIndexOf('.');
+		if (dot > 0) {
+			name = name.substring(0, dot);
+		}
+		return name.replaceAll("[0-9]+", "");
+	}
+
+	/** stem: only a file named like the installed one (null: any). */
+	private static JsonObject githubAsset(JsonObject release, String extension, String gameVersion, String stem) {
 		java.util.regex.Matcher tagMc = MC_TAG.matcher(str(release, "tag_name"));
 		boolean tagFits = false;
 		if (tagMc.find()) {
@@ -654,7 +674,7 @@ public final class UpdateManager {
 		for (JsonElement element : release.getAsJsonArray("assets")) {
 			JsonObject candidate = element.getAsJsonObject();
 			String name = str(candidate, "name");
-			if (!name.endsWith(extension)) {
+			if (!name.endsWith(extension) || stem != null && !stem(name).equals(stem)) {
 				continue;
 			}
 			if (name.contains(gameVersion)) {

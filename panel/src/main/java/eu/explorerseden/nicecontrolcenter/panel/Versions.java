@@ -42,6 +42,12 @@ public final class Versions {
 
 	/** One mod in mods/ and what an update to the target version would do with it. */
 	public static final class ModCheck {
+		/** What the plan's actions are keyed by: the file name for mods, "datapacks/<file>" for data packs. */
+		public String key;
+		/** "mod" or "datapack" (data packs only when linked to GitHub in the mod's Updates). */
+		public String kind = "mod";
+		/** "github" when checked against a GitHub repository (update_github), else Modrinth or our own releases. */
+		public String source;
 		public String file;
 		public String id;
 		public String name;
@@ -53,6 +59,10 @@ public final class Versions {
 		transient String url;
 		transient String sha1;
 		transient String newSha1;
+		transient String sha256;
+		transient String newSha256;
+		/** The folder the file is in: mods/ or the world's datapacks/. */
+		transient Path dir;
 		/** Default action for the plan: keep, update or disable. */
 		public String action;
 		/** Fabric Loader this mod needs, from fabric.mod.json (e.g. ">=0.19.5"), when the target doesn't fit. */
@@ -179,6 +189,8 @@ public final class Versions {
 				checked = jars.parallelStream().map(jar -> {
 				ModCheck m = new ModCheck();
 				m.file = jar.getFileName().toString();
+				m.key = m.file;
+				m.dir = dir;
 				try {
 					m.sha1 = sha1(jar);
 				} catch (IOException e) {
@@ -257,8 +269,145 @@ public final class Versions {
 				m.action = sameMc ? "keep" : "disable";
 			}
 		}
+		// Not on Modrinth but linked to a GitHub repository in the mod's Updates (update_github): checked there, like the mod does.
+		Map<String, String> github = githubLinks();
+		for (ModCheck m : mods) {
+			if ("unknown".equals(m.status) && m.id != null && github.containsKey(m.id)) githubCheck(m, github.get(m.id), targetMc, sameMc, ".jar");
+		}
+		mods.addAll(githubPacks(github, targetMc, sameMc));
 		for (ModCheck m : mods) if (!m.file.startsWith("nice-control-center-")) loaderCheck(m, targetLoader);
 		return mods;
+	}
+
+	/** The mod's GitHub links (config/nicecontrolcenter.json → update_github): mod id or data pack name → "owner/repo". */
+	private Map<String, String> githubLinks() {
+		Map<String, String> out = new LinkedHashMap<>();
+		Path config = serverDir.resolve("config").resolve("nicecontrolcenter.json");
+		try {
+			if (!Files.isRegularFile(config)) return out;
+			JsonElement root = JsonParser.parseString(Files.readString(config));
+			if (!root.isJsonObject() || !root.getAsJsonObject().has("update_github") || !root.getAsJsonObject().get("update_github").isJsonObject()) return out;
+			for (Map.Entry<String, JsonElement> e : root.getAsJsonObject().getAsJsonObject("update_github").entrySet()) {
+				String repo = e.getValue().isJsonPrimitive() ? e.getValue().getAsString().strip() : "";
+				if (repo.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) out.put(e.getKey(), repo);
+			}
+		} catch (IOException | RuntimeException e) {
+			// No links readable: GitHub isn't checked.
+		}
+		return out;
+	}
+
+	/** Data packs (zips in the world's datapacks folder) that have a GitHub link. */
+	private List<ModCheck> githubPacks(Map<String, String> github, String targetMc, boolean sameMc) {
+		List<ModCheck> out = new ArrayList<>();
+		if (github.isEmpty()) return out;
+		String level = ServerTuning.readProperties(serverDir.resolve("server.properties")).getProperty("level-name", "world").strip();
+		Path packs = serverDir.resolve(level.isEmpty() ? "world" : level).resolve("datapacks");
+		if (!Files.isDirectory(packs)) return out;
+		try (Stream<Path> files = Files.list(packs)) {
+			for (Path zip : files.filter(f -> f.getFileName().toString().endsWith(".zip")).sorted().toList()) {
+				String name = zip.getFileName().toString();
+				String id = name.substring(0, name.length() - 4);
+				if (!github.containsKey(id)) continue;
+				ModCheck m = new ModCheck();
+				m.kind = "datapack";
+				m.file = name;
+				m.key = "datapacks/" + name;
+				m.dir = packs;
+				m.id = id;
+				m.name = id;
+				m.sha1 = sha1(zip);
+				githubCheck(m, github.get(id), targetMc, sameMc, ".zip");
+				out.add(m);
+			}
+		} catch (IOException e) {
+			// Data packs not readable: only mods are checked.
+		}
+		return out;
+	}
+
+	private static final Pattern MC_TAG = Pattern.compile("-mc([0-9][0-9.]*)$");
+	private static final Pattern MC_NAME = Pattern.compile("mc[0-9]+\\.[0-9]");
+
+	/**
+	 * The newest release with a file for the target Minecraft version, picked the way the mod's Updates picks it: a tag
+	 * ending in -mc26.4 serves 26.4 and 26.4.x, a file named after the version wins, a file named after another never fits.
+	 * Without one, a mod is turned off on a Minecraft change and a data pack is kept (packs often still load).
+	 */
+	private void githubCheck(ModCheck m, String repo, String targetMc, boolean sameMc, String extension) {
+		m.source = "github";
+		m.status = "missing";
+		m.action = sameMc || m.kind.equals("datapack") ? "keep" : "disable";
+		try {
+			JsonArray releases = getJson("https://api.github.com/repos/" + repo + "/releases?per_page=30").getAsJsonArray();
+			// A repo with several variants (Katters Structures: full, only villages, …) as separate releases: the file
+			// named like the installed one (versions left out) first; any fitting file only when none is.
+			String stem = stem(m.file);
+			JsonObject release = null;
+			JsonObject asset = null;
+			for (boolean sameName : new boolean[] {true, false}) {
+				for (JsonElement el : releases) {
+					JsonObject r = el.getAsJsonObject();
+					if (r.get("draft").getAsBoolean() || r.get("prerelease").getAsBoolean()) continue;
+					JsonObject a = githubAsset(r, extension, targetMc, sameName ? stem : null);
+					if (a != null) {
+						release = r;
+						asset = a;
+						break;
+					}
+				}
+				if (asset != null) break;
+			}
+			if (asset != null) {
+				String file = Path.of(asset.get("name").getAsString().replace('\\', '/')).getFileName().toString();
+				String digest = asset.has("digest") && asset.get("digest").isJsonPrimitive() ? asset.get("digest").getAsString() : "";
+				if (m.sha256 == null && digest.startsWith("sha256:")) m.sha256 = sha256(m.dir.resolve(m.file));
+				boolean same = digest.startsWith("sha256:") ? digest.substring(7).equalsIgnoreCase(m.sha256) : file.equals(m.file);
+				if (same) {
+					m.status = "ok";
+					m.action = "keep";
+				} else if (file.endsWith(extension) && !file.startsWith(".")) {
+					m.status = "update";
+					m.action = "update";
+					m.newVersion = release.get("tag_name").getAsString();
+					m.newFile = file;
+					m.url = asset.get("browser_download_url").getAsString();
+					m.newSha256 = digest.startsWith("sha256:") ? digest.substring(7) : null;
+				}
+			}
+		} catch (IOException | InterruptedException | RuntimeException e) {
+			if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+			m.status = "unknown";
+			m.action = "keep";
+		}
+	}
+
+	/** A file name without its numbers and extension: "Katters.Structures.v2.9.jar" → "katters.structures.v.". */
+	static String stem(String file) {
+		String name = file.toLowerCase(java.util.Locale.ROOT);
+		int dot = name.lastIndexOf('.');
+		if (dot > 0) name = name.substring(0, dot);
+		return name.replaceAll("[0-9]+", "");
+	}
+
+	/** stem: only a file named like the installed one (null: any). */
+	private static JsonObject githubAsset(JsonObject release, String extension, String gameVersion, String stem) {
+		java.util.regex.Matcher tagMc = MC_TAG.matcher(release.get("tag_name").getAsString());
+		boolean tagFits = false;
+		if (tagMc.find()) {
+			String mc = tagMc.group(1);
+			if (!gameVersion.equals(mc) && !gameVersion.startsWith(mc + ".")) return null;
+			tagFits = true;
+		}
+		JsonObject fallback = null;
+		for (JsonElement el : release.getAsJsonArray("assets")) {
+			JsonObject candidate = el.getAsJsonObject();
+			String name = candidate.get("name").getAsString();
+			if (!name.endsWith(extension) || stem != null && !stem(name).equals(stem)) continue;
+			if (name.contains(gameVersion)) return candidate;
+			if (fallback == null && (tagFits || !MC_NAME.matcher(name).find())) fallback = candidate;
+		}
+		return fallback;
 	}
 
 	/** Only the common forms ">=x", ">x", "x" and "*" are understood; anything else isn't judged. */
@@ -394,7 +543,7 @@ public final class Versions {
 		phase = "Checking mods";
 		List<ModCheck> mods = check(targetMc, loader);
 		for (ModCheck m : mods) {
-			String chosen = actions.get(m.file);
+			String chosen = actions.get(m.key);
 			if (chosen != null && List.of("keep", "update", "disable").contains(chosen)) m.action = chosen;
 			if (m.action.equals("update") && m.url == null) m.action = "keep";
 		}
@@ -409,6 +558,7 @@ public final class Versions {
 		if (!backupFirst) {
 			ServerFiles.deleteRecursively(aside);
 			Files.createDirectories(aside.resolve("mods"));
+			Files.createDirectories(aside.resolve("datapacks"));
 		}
 
 		phase = "Downloading";
@@ -423,7 +573,7 @@ public final class Versions {
 		for (ModCheck m : mods) {
 			if (!m.action.equals("update")) continue;
 			Path target = tmpDir.resolve(m.newFile);
-			download(m.url, target, m.newSha1);
+			download(m.url, target, m.newSha1, m.newSha256);
 			downloaded.put(m, target);
 			step("Downloaded " + m.name + " " + m.newVersion);
 		}
@@ -473,16 +623,17 @@ public final class Versions {
 		phase = "Swapping files";
 		Path modsDir = serverDir.resolve("mods");
 		for (Map.Entry<ModCheck, Path> d : downloaded.entrySet()) {
-			Path old = modsDir.resolve(d.getKey().file);
-			if (!backupFirst && Files.exists(old)) Files.move(old, aside.resolve("mods").resolve(d.getKey().file), StandardCopyOption.REPLACE_EXISTING);
+			ModCheck m = d.getKey();
+			Path old = m.dir.resolve(m.file);
+			if (!backupFirst && Files.exists(old)) Files.move(old, aside.resolve(asideDir(m)).resolve(m.file), StandardCopyOption.REPLACE_EXISTING);
 			else Files.deleteIfExists(old);
-			Files.move(d.getValue(), modsDir.resolve(d.getKey().newFile), StandardCopyOption.REPLACE_EXISTING);
-			step("Updated " + d.getKey().name + " → " + d.getKey().newVersion);
+			Files.move(d.getValue(), m.dir.resolve(m.newFile), StandardCopyOption.REPLACE_EXISTING);
+			step("Updated " + m.name + " → " + m.newVersion);
 		}
-		// Fabric only loads *.jar, so a .disabled ending turns a mod off; renaming it back turns it on.
+		// Fabric only loads *.jar and Minecraft only *.zip packs, so a .disabled ending turns them off; renaming it back turns them on.
 		for (ModCheck m : mods) {
-			if (!m.action.equals("disable") || !Files.exists(modsDir.resolve(m.file))) continue;
-			Files.move(modsDir.resolve(m.file), modsDir.resolve(m.file + ".disabled"), StandardCopyOption.REPLACE_EXISTING);
+			if (!m.action.equals("disable") || !Files.exists(m.dir.resolve(m.file))) continue;
+			Files.move(m.dir.resolve(m.file), m.dir.resolve(m.file + ".disabled"), StandardCopyOption.REPLACE_EXISTING);
 			step("Turned off " + m.name + " (" + m.file + ".disabled)");
 		}
 		Files.move(launcherTmp, serverDir.resolve(jarName), StandardCopyOption.REPLACE_EXISTING);
@@ -512,13 +663,18 @@ public final class Versions {
 		server.stop();
 		if (!backupFirst) {
 			step("The server didn't start" + (error == null ? "" : " (" + error + ")") + ". Putting the old files back");
-			for (Map.Entry<ModCheck, Path> d : downloaded.entrySet()) Files.deleteIfExists(modsDir.resolve(d.getKey().newFile));
+			for (Map.Entry<ModCheck, Path> d : downloaded.entrySet()) Files.deleteIfExists(d.getKey().dir.resolve(d.getKey().newFile));
 			try (var kept = Files.list(aside.resolve("mods"))) {
 				for (Path f : kept.toList()) Files.move(f, modsDir.resolve(f.getFileName().toString()), StandardCopyOption.REPLACE_EXISTING);
 			}
+			for (Map.Entry<ModCheck, Path> d : downloaded.entrySet()) {
+				ModCheck m = d.getKey();
+				Path kept = aside.resolve("datapacks").resolve(m.file);
+				if (m.kind.equals("datapack") && Files.exists(kept)) Files.move(kept, m.dir.resolve(m.file), StandardCopyOption.REPLACE_EXISTING);
+			}
 			for (ModCheck m : mods) {
-				Path off = modsDir.resolve(m.file + ".disabled");
-				if (m.action.equals("disable") && Files.exists(off)) Files.move(off, modsDir.resolve(m.file), StandardCopyOption.REPLACE_EXISTING);
+				Path off = m.dir.resolve(m.file + ".disabled");
+				if (m.action.equals("disable") && Files.exists(off)) Files.move(off, m.dir.resolve(m.file), StandardCopyOption.REPLACE_EXISTING);
 			}
 			if (Files.exists(aside.resolve(oldJar))) Files.move(aside.resolve(oldJar), serverDir.resolve(oldJar), StandardCopyOption.REPLACE_EXISTING);
 			setServerJar.accept(oldJar);
@@ -649,12 +805,18 @@ public final class Versions {
 	}
 
 	private void download(String url, Path target, String expectedSha1) throws IOException, InterruptedException {
+		download(url, target, expectedSha1, null);
+	}
+
+	/** Checked against the SHA-1 (Modrinth) or the SHA-256 (GitHub's digest), whichever is given. */
+	private void download(String url, Path target, String expectedSha1, String expectedSha256) throws IOException, InterruptedException {
 		HttpResponse<InputStream> r = http.send(request(url).timeout(Duration.ofMinutes(5)).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
 		if (r.statusCode() != 200) throw new IOException("Download failed (" + r.statusCode() + "): " + url);
 		try (InputStream in = r.body()) {
 			Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
 		}
-		if (expectedSha1 != null && !sha1(target).equalsIgnoreCase(expectedSha1)) {
+		if (expectedSha1 != null && !sha1(target).equalsIgnoreCase(expectedSha1)
+				|| expectedSha256 != null && !sha256(target).equalsIgnoreCase(expectedSha256)) {
 			Files.deleteIfExists(target);
 			throw new IOException("The download of " + target.getFileName() + " was damaged (checksum mismatch).");
 		}
@@ -673,6 +835,22 @@ public final class Versions {
 	private static boolean contains(JsonArray array, String value) {
 		for (JsonElement e : array) if (e.getAsString().equals(value)) return true;
 		return false;
+	}
+
+	private static String asideDir(ModCheck m) {
+		return m.kind.equals("datapack") ? "datapacks" : "mods";
+	}
+
+	static String sha256(Path file) throws IOException {
+		try (InputStream in = Files.newInputStream(file)) {
+			MessageDigest md = MessageDigest.getInstance("SHA-256");
+			byte[] buffer = new byte[65536];
+			int n;
+			while ((n = in.read(buffer)) > 0) md.update(buffer, 0, n);
+			return java.util.HexFormat.of().formatHex(md.digest());
+		} catch (java.security.NoSuchAlgorithmException e) {
+			throw new IOException(e);
+		}
 	}
 
 	static String sha1(Path file) throws IOException {
