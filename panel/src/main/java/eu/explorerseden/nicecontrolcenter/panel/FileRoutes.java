@@ -321,7 +321,19 @@ final class FileRoutes {
 			List<String> trashed = new ArrayList<>();
 			List<String> gone = new ArrayList<>();
 			List<String> failed = new ArrayList<>();
+			// Entries inside files (scoreboard objectives, storage ids, level.dat's pack list): taken out, not trashed.
+			List<String> edits = paths.stream().filter(leftovers::isEdit).toList();
+			List<String> edited = new ArrayList<>();
+			if (!edits.isEmpty()) {
+				try {
+					edited.addAll(leftovers.applyEdits(edits));
+					audit.log(me.name(), "files.cleanup", "Took out " + String.join(", ", edited) + " (copies of the files as they were in .panel-trash)", clientIp(ctx));
+				} catch (IOException | RuntimeException e) {
+					for (String rel : edits) failed.add(rel + " (" + (e.getMessage() == null ? e.toString() : e.getMessage()) + ")");
+				}
+			}
 			for (String rel : paths) {
+				if (edits.contains(rel)) continue;
 				// Only what the scan listed: this page can't be used to delete anything else.
 				if (!leftovers.listed(rel)) {
 					failed.add(rel + " (scan again)");
@@ -348,7 +360,7 @@ final class FileRoutes {
 			}
 			if (!trashed.isEmpty()) audit.log(me.name(), "files.cleanup", String.join(", ", trashed) + " (to .panel-trash, kept 7 days)", clientIp(ctx));
 			if (!gone.isEmpty()) audit.log(me.name(), "files.cleanup", String.join(", ", gone) + " (deleted for good)", clientIp(ctx));
-			json(ctx, Map.of("ok", true, "trashed", trashed, "deletedForGood", gone, "failed", failed, "trash", files.trashSize()));
+			json(ctx, Map.of("ok", true, "trashed", trashed, "edited", edited, "deletedForGood", gone, "failed", failed, "trash", files.trashSize()));
 		}));
 		routes.post("/api/cleanup/run", guard(Permissions.FILES_WRITE, (ctx, me) -> {
 			List<LogCleanup.Candidate> deleted = cleanup.run();

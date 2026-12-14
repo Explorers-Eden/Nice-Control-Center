@@ -5313,6 +5313,10 @@
     updates: ['bi-clock-history', 'Old update files'],
     bak: ['bi-file-earmark-diff', 'Earlier versions from the file editor (.bak)'],
     dimension: ['bi-globe2', 'Dimensions the server no longer has'],
+    scoreboard: ['bi-list-ol', 'Scoreboard objectives'],
+    storage: ['bi-database', 'Command storage'],
+    savedata: ['bi-hdd', 'Saved data of removed mods'],
+    packlist: ['bi-box-seam', "level.dat's list of data packs"],
   };
   let hkItems = [];
 
@@ -5321,10 +5325,8 @@
     try {
       const data = await api('api/cleanup/scan');
       hkItems = data.items;
-      $('pn-hk-dims').textContent = data.dimensionsListed
-        ? `Dimensions are compared with the ones the server loaded at its last start (${dateTime(data.dimensionsListed)}). Start the server once after removing a mod or pack before you clean up its dimension. Some mods create dimensions only when someone goes there: check the list before it goes.`
-        : 'Dimensions show up here after the server has started once with Nice Control Center 1.119.0 or newer; until then only those the world settings keep for removed packs are listed.';
-      formMsg('pn-hk-msg', hkItems.length ? `${hkItems.length} found, ${bytes(hkItems.reduce((n, i) => n + i.size, 0))} together.` : 'Nothing to clean up.', true);
+      $('pn-hk-dims').textContent = 'World data (dimensions, scoreboard objectives, command storage, saved data, level.dat\'s pack list) is listed when no mod, data pack or config mentions it any more and no installed mod has its namespace as mod id. Entries inside a file (an objective with its scores, a storage id, a pack in level.dat, a dimension in world_gen_settings.dat) are taken out of it; a copy of the file as it was goes to the trash.';
+      formMsg('pn-hk-msg', hkItems.length ? `${hkItems.length} found, ${bytes(hkItems.reduce((n, i) => n + Math.max(0, i.size), 0))} together.` : 'Nothing to clean up.', true);
     } catch (err) {
       hkItems = [];
       formMsg('pn-hk-msg', err.message, false);
@@ -5333,11 +5335,11 @@
     $('pn-hk-groups').innerHTML = Object.entries(HK_KINDS).map(([kind, [icon, title]]) => {
       const list = hkItems.filter((i) => i.kind === kind);
       if (!list.length) return '';
-      return `<h4 class="pn-subhead pn-hk-head"><i class="bi ${icon}"></i> ${esc(title)} <small>${list.length} · ${bytes(list.reduce((n, i) => n + i.size, 0))}</small></h4>
+      return `<h4 class="pn-subhead pn-hk-head"><i class="bi ${icon}"></i> ${esc(title)} <small>${list.length} · ${bytes(list.reduce((n, i) => n + Math.max(0, i.size), 0))}</small></h4>
         <div class="np-table-wrap"><table class="np-table pn-file-table pn-hk-table">
           <thead><tr><th class="pn-check">${write ? `<input type="checkbox" data-hk-all="${kind}" aria-label="Select all ${esc(title)}">` : ''}</th><th>Path</th><th class="num">Size</th><th>Changed</th></tr></thead>
           <tbody>${list.map((i) => `<tr><td class="pn-check">${write ? `<input type="checkbox" data-hk="${esc(i.path)}" data-kind="${kind}">` : ''}</td>
-            <td class="name"><code>${esc(i.path)}</code><small>${esc(i.note)}</small></td><td class="num">${bytes(i.size)}</td><td>${i.time ? esc(dateTime(i.time)) : ''}</td></tr>`).join('')}</tbody>
+            <td class="name"><code>${esc(i.path)}</code><small>${esc(i.note)}</small></td><td class="num">${i.size < 0 ? 'entry' : bytes(i.size)}</td><td>${i.time ? esc(dateTime(i.time)) : ''}</td></tr>`).join('')}</tbody>
         </table></div>`;
     }).join('');
     hkChosen();
@@ -5345,7 +5347,7 @@
 
   function hkChosen() {
     const picked = [...$('pn-hk-groups').querySelectorAll('[data-hk]:checked')].map((c) => c.dataset.hk);
-    const size = hkItems.filter((i) => picked.includes(i.path)).reduce((n, i) => n + i.size, 0);
+    const size = hkItems.filter((i) => picked.includes(i.path)).reduce((n, i) => n + Math.max(0, i.size), 0);
     $('pn-hk-trash').disabled = !picked.length;
     $('pn-hk-chosen').textContent = picked.length ? `${picked.length} chosen, ${bytes(size)}` : '';
     return picked;
@@ -5364,6 +5366,7 @@
       const r = await api('api/cleanup/trash', { paths });
       const parts = [];
       if (r.trashed.length) parts.push(`${r.trashed.length} moved to the trash`);
+      if (r.edited.length) parts.push(`${r.edited.length} taken out of their files (copies of the files in the trash)`);
       if (r.deletedForGood.length) parts.push(`${r.deletedForGood.length} deleted for good (too big for the trash)`);
       if (r.failed.length) parts.push(`not moved: ${r.failed.join(', ')}`);
       await loadLeftovers();

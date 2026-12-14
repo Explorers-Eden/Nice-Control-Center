@@ -76,7 +76,8 @@ The templates set up a daily restart at 04:00 (backup first, then a 5-minute cou
 - **Clean up** (Server group): what the server can do without, listed for you to tick; what you tick goes to `.panel-trash`.
   - Leftovers of removed mods: files and folders in `config/` and folders in the server folder that no installed mod is named like.
   - Turned-off mods and data packs (`.disabled`), old update files (the mod's update backups, server launchers not in use, the panel's version update leftovers) and the editor's `.bak` copies.
-  - Dimensions the server no longer has, with their Distant Horizons data: folders under `world/dimensions` the last start didn't load (the mod lists them at each start), and dimensions that `world_gen_settings.dat` still keeps for a removed mod or pack. Those come out of that file too (a copy goes to the trash), or Minecraft would keep loading them. Stop the server first.
+  - Dimensions the server no longer has, with their Distant Horizons data: folders under `world/dimensions` and entries in `world_gen_settings.dat` that no mod or data pack defines or mentions (by id, or by a mod id matching the namespace). Entries come out of that file too (a copy goes to the trash), or Minecraft would keep loading them. Stop the server first.
+  - World data nothing mentions any more (no mod, data pack or config names it, no installed mod has its namespace as id): scoreboard objectives with their scores (teams stay), command storage ids, saved data folders (`data/<namespace>/`) and entries in level.dat's data pack list whose file or mod is gone. Entries are taken out of their file; a copy of the file as it was goes to the trash. Objectives made by hand with /scoreboard show up too: keep those.
   - **Trash:** its size and **Empty trash**.
   - **Log cleanup:** deletes files older than N days in `logs/`, `crash-reports/` and `debug/`, with a preview. It runs daily after 05:00; `latest.log` is never touched.
 

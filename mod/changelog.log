@@ -1,6 +1,6 @@
 # Minecraft Version(s): 26.1–26.4
 ## 1.119.0
-- Under the panel: the mod writes the dimensions each start loads to nicecontrolcenter/dimensions.json, so the panel's Clean up page can offer the folders of dimensions that are gone (panel 1.99.0)
+- Under the panel: the mod writes the dimensions each start loads to nicecontrolcenter/dimensions.json, so the panel's Clean up page leaves dimensions alone that something makes in code (panel 1.99.0)
 - Readable enchanted books (Gameplay → Items & tools, off by default): right-click an enchanted book and a window shows each of its enchantments with the highest level, what it does and a bit of lore, like the Enchantment Lore mod, which isn't needed any more. The texts of the vanilla enchantments are built in (from Enchantment Lore, MIT; Lunge's are new); data packs and mods add their own with Enchantment Lore's text keys, as Enchantments Encore does. An enchantment without a text shows what it goes on and what it can't be combined with
 - Updates from GitHub: in a repository that releases several variants (Katters Structures: full, only villages, only dungeons…), the file named like the installed one is picked, not just the newest release's
 ## 1.118.0
