@@ -83,7 +83,8 @@ public final class RewardShops {
 	}
 
 	public static void register() {
-		CommandTree.onRegister(d -> commands(d));
+		// Only with the panel (PanelFeatures): the plain mod has no such command.
+		if (eu.explorerseden.nicecontrolcenter.core.PanelFeatures.on()) CommandTree.onRegister(d -> commands(d));
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			if (server.getTickCount() % 100 == 0) keep(server);
 			if (server.getTickCount() % 4 == 0) guard();

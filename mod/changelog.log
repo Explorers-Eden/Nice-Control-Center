@@ -1,4 +1,6 @@
 # Minecraft Version(s): 26.1–26.4
+## 1.118.0
+- The mod on its own (without the panel) leaves out the market and inbox, games (mini-games, wave arenas, dungeons, Rogue Runs, slot machines), rewards and points, NPCs and pets: their commands (/market, /inbox, /perks, /reward, /fly, /game, /party, /dungeon, /rogue, /slots, /points, /npc, /pets), the dungeon and Rogue Runs dimensions, and the market, pets and rewards on the dashboard's player card. They're set up in the panel and only come with it. Land claims, waypoint hubs, Discord and the gameplay tweaks stay
 ## 1.117.0
 - Minecraft 26.4 (Deep Freeze); 26.1 to 26.3 keep working, one jar per version
 - server.properties: the new allowed-connection-ids, status-contact-details, enable-legacy-status and key-rotation-period-seconds with descriptions

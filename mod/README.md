@@ -78,9 +78,6 @@ The main command is `/nicecontrolcenter`, short `/ncc`. `[minutes]` is optional 
 | `/ncc updates webhook [regen]` | Prints a token and `curl` command so a build script can trigger a resource pack check |
 | `/nccreply <message>` | **For all players:** answer a private dashboard message |
 | `/claim` | **For all players (while claims are on):** the claim menu. See [Land claims](#land-claims) |
-| `/market` | **For all players (while the market is open):** the market menu. See [Gameplay tweaks and market](#gameplay-tweaks-and-market) |
-| `/pets` | **For all players (while pets are on):** your pets and the pet shop. `/pets on` / `/pets off` take your pet out or put it away |
-| `/pets grant <player> <pet>` / `/pets revoke <player> <pet>` | **Operators:** give a pet to a player or take it away (pet names are suggested; works for offline players too) |
 | `/info` | **For all players:** a clickable link to the server's info page (its texts are set in the panel under Public pages → Info page) |
 | Own link commands | **For all players:** commands like `/website` or `/discord` with aliases, each with a clickable link, set in the panel (Public pages → Info page → Links in the game); added and removed while the server runs |
 
@@ -100,10 +97,7 @@ With LuckPerms or another Fabric permissions mod you can give parts to other pla
 | `nicecontrolcenter.notify` | Receive lag alerts and "report ready" messages |
 | `nicecontrolcenter.claims.use` | `/claim` (everyone by default) |
 | `nicecontrolcenter.claims.admin` | `/claim admin …`: bypass claims, delete claims, change claim blocks |
-| `nicecontrolcenter.market.use` | `/market` (everyone by default) |
 | `nicecontrolcenter.afk` | `/afk` (everyone by default) |
-| `nicecontrolcenter.pets.use` | `/pets` (everyone by default) |
-| `nicecontrolcenter.pets.admin` | `/pets grant` and `/pets revoke` (operators level 2 by default) |
 | `nicecontrolcenter.links.use` | `/info` and the own link commands (everyone by default) |
 | `nicecontrolcenter.command.*` / `nicecontrolcenter.*` | Everything |
 
@@ -114,7 +108,7 @@ Note: the dashboard itself has no per-player permissions. Anyone with a valid li
 Players protect their land themselves, like GriefPrevention, but with menus instead of commands. **Off by default.** Switch it on in the panel (Claims → Settings) or in `config/nicecontrolcenter-claims.json`. GOML keeps working alongside, and the panel can import its claims.
 
 - **Claiming:** `/claim mode` (or the button in the `/claim` menu) gives the player the claim tool, a marked golden hoe. Right-click two opposite corners and everything between them is protected, from bedrock to the sky. Right-click a corner of your claim to pick it up, then right-click where it should go. Sneak + right-click opens the menu. Leaving claim mode takes the tool away again. The tool can't be dropped, stored or kept.
-- **Claim blocks:** each claimed block costs one. Players start with some and earn more by playing (not while AFK). Admins can give bonus blocks, and players can buy blocks in the market's Server shop (listings set in the panel under Market).
+- **Claim blocks:** each claimed block costs one. Players start with some and earn more by playing (not while AFK). Admins can give bonus blocks.
 - **Where:** only in the dimensions you allow, and only inside the permanent area (the soft border) if one is set.
 - **The menu** (`/claim`) shows your claim blocks and claims. For a claim it offers:
   - members with a role: Visitor (doors, buttons), Containers (also chests, animals, villagers and other entities), Builder (also building), Co-owner (also settings, resizing, subclaims);
@@ -127,9 +121,9 @@ Players protect their land themselves, like GriefPrevention, but with menus inst
 - **Shortcuts:** `/claim list`, `/claim trust <player> [visitor|containers|builder|coowner]`, `/claim untrust <player>`, `/claim abandon`. Admins have `/claim admin bypass`, `/claim admin delete` and `/claim admin blocks <player> [add|set <n>]`.
 - **Storage:** the claims are kept in the world folder (`nicecontrolcenter-claims.json`), so backups include them. Under the panel they're also copied to its database.
 
-## Gameplay tweaks and market
+## Gameplay tweaks
 
-Things a data pack can't do, switched on in the panel (**Tweaks**, or `config/nicecontrolcenter-tweaks.json` / `-market.json`). Off by default, and normal game clients work.
+Things a data pack can't do, switched on in the panel (**Tweaks**, or `config/nicecontrolcenter-tweaks.json`). Off by default, and normal game clients work.
 
 - **Anvil:** never "Too Expensive!" (the full cost is charged; the anvil shows 39 and the real price appears above the hotbar), and cheap renaming.
 - **Nether portals in any shape:** any closed obsidian frame lights, up to a size limit.
@@ -142,21 +136,15 @@ Things a data pack can't do, switched on in the panel (**Tweaks**, or `config/ni
 - **Vein mining:** the same for ores with a pickaxe.
 - **Felling and mining like a player:** both break every block as if the player mined it, so drops, enchantments, tool wear and land claims work as usual.
 - **AFK tag** in the tab list (scoreboard teams are left alone), each player's **dimension** after their name (name and colour per dimension), and a tab list **header and footer** with an empty line around the players.
-- Claim and market messages come with the chicken-egg "plop" of the Explorer's Eden data packs.
+- Claim messages come with the chicken-egg "plop" of the Explorer's Eden data packs.
 - **Grindstone to books:** an enchanted item and a book give an enchanted book with the item's enchantments, for levels.
 - **Silk touch spawners:** spawners mined with Silk Touch keep their mob, with a tool wear multiplier.
 - **Saplings plant themselves** after a set time; **bone meal** also grows sugar cane, cactus, nether wart, lily pads, vines and flowers.
 - **Loyalty tridents** come back from the void, and **@mentions** in chat plop for the mentioned player (and ping offline players on Discord through the panel).
-- **Market** (`/market`): sell items for the server's currency, any amount and with all their components, and buy part or all of a listing, all in menus.
-  - Earnings and unsold items wait in the market mailbox.
-  - **Server shop**, apart from what players sell: claim block listings (blocks, price, icon, optional end) and command listings that run console commands for the buyer (`{player}`, `{uuid}`, `{x}`, `{y}`, `{z}`, `{dimension}`), with a name, description, icon, price, optional end and per-player limit. Set in the panel under Market.
-  - The panel shows the listings with item icons (custom models included) and can take a listing off.
-  - The public info page lists what's for sale.
-- **Pets** (`/pets`, `config/nicecontrolcenter-pets.json`): floating player heads that follow their owner, only for looks, seen by everyone nearby.
-  - Players pick how theirs moves (nineteen ways, like float, orbit, halo, spiral, guide or dart) and a particle trail.
-  - Admins can give and take away pets on the player card in the dashboard's Players page.
-  - The pet shop (in `/pets`, and in the Server shop of `/market`) sells the pets set up in the panel: name, head texture, price in the market's currency, how long the shop sells them and how many can be sold. Bought pets stay with their players for good.
-  - Who owns which pet is kept in the world folder (`nicecontrolcenter-pets.json`).
+
+## Only with the panel
+
+The market and inbox, games (mini-games, wave arenas, dungeons, Rogue Runs, slot machines and their dimensions), rewards and points, NPCs and pets come only when the [Nice Control Center Panel](../panel/SETUP.md) runs the server; they are set up there. The mod on its own leaves them out: no commands, no game dimensions, nothing about them in the dashboard. Land claims, waypoint hubs and the gameplay tweaks work without the panel.
 
 ## Configuration
 

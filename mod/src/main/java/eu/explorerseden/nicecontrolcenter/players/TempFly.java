@@ -67,7 +67,8 @@ public final class TempFly {
 	}
 
 	public static void register() {
-		CommandTree.onRegister(dispatcher -> {
+		// Only with the panel (PanelFeatures): the plain mod has no such command.
+		if (eu.explorerseden.nicecontrolcenter.core.PanelFeatures.on()) CommandTree.onRegister(dispatcher -> {
 			dispatcher.register(Cmd.literal("fly")
 					.requires(Everyone.unless(PERMISSION_USE))
 					.executes(ctx -> toggle(ctx.getSource())));

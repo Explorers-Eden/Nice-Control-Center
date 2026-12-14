@@ -54,6 +54,12 @@ public class NiceControlCenter implements ModInitializer {
 		config = ControlCenterConfig.load();
 		ErrorWatcher.ignore(config.error_ignore);
 
+		// Game dimensions, dialogs and slot machine structures: only with the panel (the plain mod has no games).
+		if (eu.explorerseden.nicecontrolcenter.core.PanelFeatures.on()) {
+			net.fabricmc.fabric.api.resource.v1.ResourceLoader.registerBuiltinPack(net.minecraft.resources.Identifier.fromNamespaceAndPath(MOD_ID, "panel_features"),
+					net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer(MOD_ID).orElseThrow(),
+					net.fabricmc.fabric.api.resource.v1.pack.PackActivationType.ALWAYS_ENABLED);
+		}
 		CommandTree.onRegister(dispatcher -> ControlCenterCommand.register(dispatcher));
 		CommandTree.onRegister(dispatcher -> eu.explorerseden.nicecontrolcenter.command.LinksCommand.register(dispatcher));
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(eu.explorerseden.nicecontrolcenter.command.LinksCommand::tick);

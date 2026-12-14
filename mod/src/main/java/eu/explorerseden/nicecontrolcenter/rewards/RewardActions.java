@@ -161,7 +161,8 @@ public final class RewardActions {
 	// ---------------------------------------------------------------- commands
 
 	public static void register() {
-		CommandTree.onRegister(dispatcher -> register(dispatcher));
+		// Only with the panel (PanelFeatures): the plain mod has no such command.
+		if (eu.explorerseden.nicecontrolcenter.core.PanelFeatures.on()) CommandTree.onRegister(dispatcher -> register(dispatcher));
 	}
 
 	private static void register(CommandDispatcher<CommandSourceStack> d) {

@@ -52,7 +52,8 @@ public final class PetStore {
 	}
 
 	public static void register() {
-		CommandTree.onRegister(d -> command(d));
+		// Only with the panel (PanelFeatures): the plain mod has no such command.
+		if (eu.explorerseden.nicecontrolcenter.core.PanelFeatures.on()) CommandTree.onRegister(d -> command(d));
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STARTED.register(PetStore::load);
 		PlacedBlocks.register();
 		PetReactions.register();

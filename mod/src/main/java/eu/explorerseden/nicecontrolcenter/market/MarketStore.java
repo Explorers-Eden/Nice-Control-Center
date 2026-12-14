@@ -58,7 +58,8 @@ public final class MarketStore {
 	}
 
 	public static void register() {
-		CommandTree.onRegister(d -> MarketCommand.register(d));
+		// Only with the panel (PanelFeatures): the plain mod has no such command.
+		if (eu.explorerseden.nicecontrolcenter.core.PanelFeatures.on()) CommandTree.onRegister(d -> MarketCommand.register(d));
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STARTED.register(MarketStore::load);
 		net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPING.register(s -> {
 			save();

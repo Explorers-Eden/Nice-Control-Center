@@ -63,7 +63,8 @@ public final class Parties {
 	}
 
 	public static void register() {
-		CommandTree.onRegister(d -> commands(d));
+		// Only with the panel (PanelFeatures): the plain mod has no such command.
+		if (eu.explorerseden.nicecontrolcenter.core.PanelFeatures.on()) CommandTree.onRegister(d -> commands(d));
 		ServerPlayerEvents.LEAVE.register(player -> {
 			MinecraftServer server = player.level().getServer();
 			UUID id = player.getUUID();

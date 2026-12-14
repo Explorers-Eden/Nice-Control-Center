@@ -398,7 +398,8 @@ public final class DungeonRuntime {
 
 	public static void register() {
 		Parties.register();
-		CommandTree.onRegister(d -> commands(d));
+		// Only with the panel (PanelFeatures): the plain mod has no such command.
+		if (eu.explorerseden.nicecontrolcenter.core.PanelFeatures.on()) CommandTree.onRegister(d -> commands(d));
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			modified = -1;
 			reload();

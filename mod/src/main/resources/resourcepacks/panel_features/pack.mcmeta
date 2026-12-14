@@ -1,0 +1,7 @@
+{
+	"pack": {
+		"description": "Nice Control Center: game dimensions, dialogs and structures (only while the panel runs the server)",
+		"min_format": 82,
+		"max_format": 999
+	}
+}

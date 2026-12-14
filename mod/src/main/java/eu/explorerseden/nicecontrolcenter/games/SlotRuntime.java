@@ -99,7 +99,8 @@ public final class SlotRuntime {
 	}
 
 	public static void register() {
-		CommandTree.onRegister(d -> commands(d));
+		// Only with the panel (PanelFeatures): the plain mod has no such command.
+		if (eu.explorerseden.nicecontrolcenter.core.PanelFeatures.on()) CommandTree.onRegister(d -> commands(d));
 		ServerLifecycleEvents.SERVER_STARTED.register(s -> {
 			server = s;
 			modified = -1;
