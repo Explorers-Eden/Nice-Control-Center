@@ -2,7 +2,6 @@ package eu.explorerseden.nicecontrolcenter.alert;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -60,8 +59,8 @@ public final class BossBarMonitor {
 	}
 
 	private static void save() {
-		try (Writer writer = Files.newBufferedWriter(file())) {
-			Json.GSON.toJson(viewers, writer);
+		try {
+			eu.explorerseden.nicecontrolcenter.core.AsyncFiles.writeNow(file(), Json.GSON.toJson(viewers));
 		} catch (IOException e) {
 			NiceControlCenter.LOGGER.warn("Alerts: could not save {}", file(), e);
 		}

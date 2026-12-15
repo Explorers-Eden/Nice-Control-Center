@@ -3,7 +3,6 @@ package eu.explorerseden.nicecontrolcenter.update;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
-import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -968,8 +967,8 @@ public final class UpdateManager {
 			}
 		}
 		if (!manifest.isEmpty()) {
-			try (Writer writer = Files.newBufferedWriter(backupDir.resolve("manifest.json"))) {
-				Json.GSON.toJson(manifest, writer);
+			try {
+				eu.explorerseden.nicecontrolcenter.core.AsyncFiles.writeNow(backupDir.resolve("manifest.json"), Json.GSON.toJson(manifest));
 			} catch (IOException e) {
 				done.add("Could not write the backup list: " + e.getMessage());
 			}
@@ -1204,9 +1203,7 @@ public final class UpdateManager {
 	private static void save() {
 		try {
 			Files.createDirectories(base);
-			try (Writer writer = Files.newBufferedWriter(base.resolve("state.json"))) {
-				Json.GSON.toJson(state, writer);
-			}
+			eu.explorerseden.nicecontrolcenter.core.AsyncFiles.writeNow(base.resolve("state.json"), Json.GSON.toJson(state));
 		} catch (IOException e) {
 			NiceControlCenter.LOGGER.warn("Updates: could not save the update state", e);
 		}

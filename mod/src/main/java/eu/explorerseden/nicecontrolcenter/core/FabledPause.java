@@ -198,7 +198,7 @@ public final class FabledPause {
 	private static void save() {
 		if (file == null) return;
 		try {
-			Files.writeString(file, Json.GSON.toJson(saved));
+			AsyncFiles.writeNow(file, Json.GSON.toJson(saved));
 		} catch (IOException e) {
 			NiceControlCenter.LOGGER.warn("Fabled Roots: paused players' attributes couldn't be saved: {}", e.toString());
 		}

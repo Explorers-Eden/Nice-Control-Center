@@ -41,7 +41,7 @@ services:
       # Panel settings (startup, Java flags).
       - nicecontrolcenter-panel:/data/panel
     # Time for the Minecraft server to save and stop when the container stops.
-    stop_grace_period: 120s
+    stop_grace_period: 300s
 
 volumes:
   nicecontrolcenter-server:

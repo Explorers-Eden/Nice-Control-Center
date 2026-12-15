@@ -157,7 +157,7 @@ final class Profiles {
 			Files.createDirectories(dir);
 			JsonObject o = new JsonObject();
 			o.addProperty("theme", theme);
-			Files.writeString(prefs(me.name()), o.toString());
+			AtomicFiles.writeString(prefs(me.name()), o.toString());
 			json(ctx, Map.of("ok", true));
 		}));
 	}

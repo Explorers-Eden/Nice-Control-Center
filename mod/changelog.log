@@ -2,6 +2,8 @@
 ## 1.119.1
 - Saved data can't be cut off any more: Minecraft writes the scoreboard, command storage (homes, waypoints and other data pack data), raids, maps and the like straight into the file, so a server killed during a save (a stop that took too long, a crash) left it half-written, and Minecraft then started it over empty. Now each such file is written next to the real one, flushed to disk and swapped in one step
 - A saved data file Minecraft can't read is kept as <file>.broken-<time> before Minecraft replaces it with an empty one, and the log says so
+- The mod's own settings and data files that were still written straight into the file (the main config, Fabled Roots' paused players, update state and its backup list, boss bar alerts, the jukebox song list) are now written the same safe way
+- These safe writes never make the server thread wait for the disk to confirm (a slow disk would stall the game until the watchdog stops it); the file is whole either way, and replaced files keep their permissions
 - Readable enchanted books open from the off hand only when the main hand is empty
 ## 1.119.0
 - Under the panel: the mod writes the dimensions each start loads to nicecontrolcenter/dimensions.json, so the panel's Clean up page leaves dimensions alone that something makes in code (panel 1.99.0)

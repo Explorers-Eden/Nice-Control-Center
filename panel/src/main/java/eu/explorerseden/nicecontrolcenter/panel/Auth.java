@@ -84,7 +84,7 @@ public final class Auth {
 		String generated = token(12);
 		envHash = pbkdf2Hash(generated);
 		Files.createDirectories(dataDir);
-		Files.writeString(file, envHash, StandardCharsets.UTF_8);
+		AtomicFiles.writeString(file, envHash, StandardCharsets.UTF_8);
 		System.out.println("================================================================");
 		System.out.println(" No PANEL_ADMIN_PASSWORD set. Log in as '" + envUser + "' with: " + generated);
 		System.out.println(" This is shown only once. Set PANEL_ADMIN_PASSWORD, or delete");

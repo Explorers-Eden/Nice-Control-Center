@@ -124,7 +124,7 @@ final class LoopSound {
 		out.sort(java.util.Comparator.comparing(m -> String.valueOf(m.get("name")).toLowerCase(java.util.Locale.ROOT)));
 		try {
 			java.nio.file.Path f = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve(eu.explorerseden.nicecontrolcenter.Games.Arena.SONGS);
-			java.nio.file.Files.writeString(f, eu.explorerseden.nicecontrolcenter.Json.GSON.toJson(out));
+			eu.explorerseden.nicecontrolcenter.core.AsyncFiles.writeNow(f, eu.explorerseden.nicecontrolcenter.Json.GSON.toJson(out));
 		} catch (java.io.IOException e) {
 			eu.explorerseden.nicecontrolcenter.NiceControlCenter.LOGGER.warn("Games: could not write the jukebox song list: {}", e.getMessage());
 		}

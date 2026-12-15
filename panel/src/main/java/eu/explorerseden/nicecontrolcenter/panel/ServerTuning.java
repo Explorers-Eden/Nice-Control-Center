@@ -175,7 +175,7 @@ final class ServerTuning {
 			}
 		}
 		if (!found) lines.add(key + "=" + escape(value));
-		Files.write(f, lines, StandardCharsets.ISO_8859_1);
+		AtomicFiles.write(f, lines, StandardCharsets.ISO_8859_1);
 	}
 
 	// ── Icons ────────────────────────────────────────────────────────
@@ -420,7 +420,7 @@ final class ServerTuning {
 			}
 			next.list.removeIf(x -> x.text.isBlank());
 			Files.createDirectories(motdFile.getParent());
-			Files.writeString(motdFile, Json.GSON.newBuilder().setPrettyPrinting().create().toJson(next));
+			AtomicFiles.writeString(motdFile, Json.GSON.newBuilder().setPrettyPrinting().create().toJson(next));
 			audit.log(me.name(), "serverlist.motds", next.list.size() + " messages, " + next.list.stream().filter(x -> x.on).count() + " on, rotate " + (next.rotate ? "on" : "off"), clientIp(ctx));
 			json(ctx, Map.of("ok", true));
 		}));

@@ -83,7 +83,7 @@ final class CodeOfConduct {
 					if (n.endsWith(".txt") && !texts.containsKey(n.substring(0, n.length() - 4))) Files.delete(f);
 				}
 			}
-			for (Map.Entry<String, String> t : texts.entrySet()) Files.writeString(dir().resolve(t.getKey() + ".txt"), t.getValue(), StandardCharsets.UTF_8);
+			for (Map.Entry<String, String> t : texts.entrySet()) AtomicFiles.writeString(dir().resolve(t.getKey() + ".txt"), t.getValue(), StandardCharsets.UTF_8);
 			setProperty(KEY, String.valueOf(enabled));
 			audit.log(me.name(), "settings.conduct", (enabled ? "on" : "off") + ", " + String.join(", ", texts.keySet()), clientIp(ctx));
 			json(ctx, Map.of("ok", true));
@@ -102,6 +102,6 @@ final class CodeOfConduct {
 			}
 		}
 		if (!found) lines.add(key + "=" + value);
-		Files.write(f, lines, StandardCharsets.ISO_8859_1);
+		AtomicFiles.write(f, lines, StandardCharsets.ISO_8859_1);
 	}
 }

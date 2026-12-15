@@ -205,6 +205,8 @@
 						<h4 id="pn-restore-title">Restore</h4>
 						<p class="np-card-intro">The server must be stopped. Each chosen folder is replaced as a whole, so files added since this backup disappear from it.</p>
 						<div class="pn-perm-grid" id="pn-restore-items"></div>
+						<label class="pn-field"><span>Or only single files or folders, one path per line (the rest stays as it is)</span>
+							<textarea id="pn-restore-paths" rows="3" spellcheck="false" placeholder="world/data/minecraft/scoreboard.dat&#10;world/data/eden/command_storage.dat"></textarea></label>
 						<label class="np-check pn-backup-first"><input type="checkbox" id="pn-restore-safety"> Back up the current state first</label>
 						<div class="np-form-actions">
 							<button type="button" class="np-btn danger" id="pn-restore-go"><i class="bi bi-arrow-counterclockwise"></i> Restore the chosen items</button>

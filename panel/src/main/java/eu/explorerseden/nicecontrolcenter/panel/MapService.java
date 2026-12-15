@@ -125,7 +125,7 @@ public final class MapService {
 		if (next.title == null || next.title.isBlank()) next.title = "Server map";
 		next.title = next.title.strip();
 		Files.createDirectories(settingsFile.getParent());
-		Files.writeString(settingsFile, Json.GSON.toJson(next), StandardCharsets.UTF_8);
+		AtomicFiles.writeString(settingsFile, Json.GSON.toJson(next), StandardCharsets.UTF_8);
 		settings = next;
 	}
 
@@ -161,7 +161,7 @@ public final class MapService {
 			overlays = fresh;
 			if (changedStatic) {
 				Files.createDirectories(mapDir);
-				Files.writeString(mapDir.resolve("overlays.json"), fresh.toString(), StandardCharsets.UTF_8);
+				AtomicFiles.writeString(mapDir.resolve("overlays.json"), fresh.toString(), StandardCharsets.UTF_8);
 			}
 			if (!fetchedColorsThisRun) {
 				String json = get("/api/map/colors");
@@ -171,7 +171,7 @@ public final class MapService {
 					String old = Files.exists(file) ? Files.readString(file) : "";
 					String now = Json.GSON.toJson(fetched);
 					if (!now.equals(old)) {
-						Files.writeString(file, now, StandardCharsets.UTF_8);
+						AtomicFiles.writeString(file, now, StandardCharsets.UTF_8);
 						colors = fetched;
 						colorsFromMod = true;
 						// New blocks (mods added or removed): draw everything again with the new colors.

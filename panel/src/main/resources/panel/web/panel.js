@@ -4656,6 +4656,7 @@
     $('pn-restore').hidden = false;
     $('pn-restore-title').textContent = 'Restore ' + name;
     $('pn-restore-msg').textContent = '';
+    $('pn-restore-paths').value = '';
     $('pn-restore-items').textContent = 'Loading…';
     try {
       const data = await api(`api/backups/${encodeURIComponent(name)}/contents`);
@@ -4669,10 +4670,11 @@
 
   $('pn-restore-cancel').addEventListener('click', () => { $('pn-restore').hidden = true; });
   $('pn-restore-go').addEventListener('click', async () => {
-    const only = [...$('pn-restore-items').querySelectorAll('input:checked')].map((i) => i.value);
+    const paths = $('pn-restore-paths').value.split('\n').map((l) => l.trim()).filter(Boolean);
+    const only = paths.length ? paths : [...$('pn-restore-items').querySelectorAll('input:checked')].map((i) => i.value);
     if (!only.length) return formMsg('pn-restore-msg', 'Choose at least one item.', false);
     const backupFirst = $('pn-restore-safety').checked;
-    if (!confirm(`Restore ${only.length} item${only.length === 1 ? '' : 's'} from ${restoreName}?${backupFirst ? ' The current state is backed up first.' : ' The current state is not backed up.'}`)) return;
+    if (!confirm(`Restore ${paths.length ? only.join(', ') : only.length + ' item' + (only.length === 1 ? '' : 's')} from ${restoreName}?${backupFirst ? ' The current state is backed up first.' : ' The current state is not backed up.'}`)) return;
     try {
       await api(`api/backups/${encodeURIComponent(restoreName)}/restore`, { only, backupFirst });
       $('pn-restore').hidden = true;

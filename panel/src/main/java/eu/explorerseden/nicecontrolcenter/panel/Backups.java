@@ -123,7 +123,7 @@ public final class Backups {
 			if (from < 4 && !loaded.exclude.contains(HEAP_DUMPS)) loaded.exclude.add(HEAP_DUMPS);
 			loaded.revision = REVISION;
 			try {
-				Files.writeString(settingsFile, Json.GSON.toJson(loaded), StandardCharsets.UTF_8);
+				AtomicFiles.writeString(settingsFile, Json.GSON.toJson(loaded), StandardCharsets.UTF_8);
 			} catch (IOException e) {
 				System.err.println("Could not update " + settingsFile + ": " + e.getMessage());
 			}
@@ -523,7 +523,7 @@ public final class Backups {
 		meta.put("by", by == null ? "" : by);
 		meta.put("pinned", pinned);
 		meta.put("files", files);
-		Files.writeString(metaFile(name), Json.GSON.toJson(meta), StandardCharsets.UTF_8);
+		AtomicFiles.writeString(metaFile(name), Json.GSON.toJson(meta), StandardCharsets.UTF_8);
 	}
 
 	private Map<?, ?> readMeta(String name) {
@@ -559,11 +559,6 @@ public final class Backups {
 		return out;
 	}
 
-	/**
-	 * Restores the chosen top-level entries (all when empty) while the server is stopped. Each chosen
-	 * folder is replaced as a whole, so files added since the backup disappear. safety: back up the
-	 * current state first.
-	 */
 	/** Why a restore can't start right now, or null. */
 	public String restoreBlocked() {
 		if (server.running() || server.state() == Supervisor.State.STOPPING) return "Stop the server before restoring a backup.";
@@ -575,6 +570,12 @@ public final class Backups {
 		return restore(name, only, by, false);
 	}
 
+	/**
+	 * Restores the chosen top-level entries (all when empty) while the server is stopped. Each chosen
+	 * folder is replaced as a whole, so files added since the backup disappear. Deeper paths in only
+	 * ("world/data/minecraft/scoreboard.dat") replace just that file or folder. safety: back up the
+	 * current state first.
+	 */
 	public String restore(String name, List<String> only, String by, boolean safety) {
 		String blocked = restoreBlocked();
 		if (blocked != null) return lastError = blocked;
@@ -611,8 +612,36 @@ public final class Backups {
 				String p = (String) t.get("path");
 				if (only == null || only.isEmpty() || only.contains(p)) chosen.add(p);
 			}
+			// Paths deeper than the top level ("world/data/minecraft/scoreboard.dat", "world/data/eden/"):
+			// only those are replaced, the rest of their folder stays as it is.
+			List<String> deep = new ArrayList<>();
+			if (only != null) for (String o : only) {
+				String n = o.trim().replace('\\', '/');
+				while (n.startsWith("/") || n.startsWith("./")) n = n.substring(n.startsWith("/") ? 1 : 2);
+				if (n.isEmpty() || chosen.contains(n)) continue;
+				int slash = n.indexOf('/');
+				if (slash >= 0 && slash < n.length() - 1 && !n.contains("..")) deep.add(n);
+			}
+			if (!deep.isEmpty()) {
+				Set<String> found = new HashSet<>();
+				try (ZipFile zip = new ZipFile(backupDir.resolve(name).toFile())) {
+					var entries = zip.entries();
+					while (entries.hasMoreElements()) {
+						String n = entries.nextElement().getName();
+						for (String d : deep) if (under(n, d)) found.add(d);
+					}
+				}
+				List<String> missing = deep.stream().filter(d -> !found.contains(d)).toList();
+				if (!missing.isEmpty()) {
+					lastError = "Nothing was restored: not in " + name + ": " + String.join(", ", missing);
+					server.note(lastError);
+					return lastError;
+				}
+			}
 			Path root = serverDir.toAbsolutePath().normalize();
-			for (String p : chosen) {
+			List<String> replace = new ArrayList<>(chosen);
+			replace.addAll(deep);
+			for (String p : replace) {
 				Path target = root.resolve(p).normalize();
 				if (!target.startsWith(root) || target.equals(root)) continue;
 				deleteRecursively(target);
@@ -627,7 +656,7 @@ public final class Backups {
 					int slash = n.indexOf('/');
 					String key = slash < 0 ? n : n.substring(0, slash + 1);
 					filesDone++;
-					if (!chosen.contains(key) || e.isDirectory()) continue;
+					if (e.isDirectory() || !(chosen.contains(key) || deep.stream().anyMatch(d -> under(n, d)))) continue;
 					Path target = root.resolve(n).normalize();
 					if (!target.startsWith(root)) continue;
 					Files.createDirectories(target.getParent());
@@ -637,7 +666,7 @@ public final class Backups {
 					if (e.getTime() > 0) Files.setLastModifiedTime(target, java.nio.file.attribute.FileTime.fromMillis(e.getTime()));
 				}
 			}
-			lastResult = "Restored " + name + (only == null || only.isEmpty() ? "" : " (" + String.join(", ", chosen) + ")");
+			lastResult = "Restored " + name + (only == null || only.isEmpty() ? "" : " (" + String.join(", ", replace) + ")");
 			server.note(lastResult);
 			return null;
 		} catch (IOException | RuntimeException e) {
@@ -650,6 +679,11 @@ public final class Backups {
 			phase = "";
 			running = false;
 		}
+	}
+
+	/** Whether the zip entry is the path itself or inside it when it is a folder. */
+	private static boolean under(String entry, String path) {
+		return entry.equals(path) || entry.startsWith(path.endsWith("/") ? path : path + "/");
 	}
 
 	private static void deleteRecursively(Path path) throws IOException {

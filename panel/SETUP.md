@@ -13,7 +13,7 @@ Running **Traefik**? Use [portainer-stack-traefik.yml](portainer-stack-traefik.y
 
 If you leave `PANEL_ADMIN_PASSWORD` out, the panel generates a password on first start and prints it **once** in the container log (Portainer → Containers → nicecontrolcenter → Logs). To get a new one, delete `admin.hash` in the panel volume and restart.
 
-The image `niceron/nicecontrolcenter:latest` is rebuilt on every change to `main`. Watchtower picks it up like any other container. When the container stops, the panel stops Minecraft cleanly first. `stop_grace_period: 120s` in the stack gives it time to save.
+The image `niceron/nicecontrolcenter:latest` is rebuilt on every change to `main`. Watchtower picks it up like any other container. When the container stops, the panel stops Minecraft cleanly first. `stop_grace_period: 300s` in the stack gives it time to save.
 
 ## Getting a server into the panel
 

@@ -711,7 +711,7 @@ public final class Versions {
 		while (h.size() > 30) h.removeLast();
 		try {
 			Files.createDirectories(historyFile.getParent());
-			Files.writeString(historyFile, Json.GSON.toJson(h), StandardCharsets.UTF_8);
+			AtomicFiles.writeString(historyFile, Json.GSON.toJson(h), StandardCharsets.UTF_8);
 		} catch (IOException e) {
 			// History only.
 		}

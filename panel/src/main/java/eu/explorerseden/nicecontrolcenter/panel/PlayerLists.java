@@ -243,7 +243,7 @@ final class PlayerLists {
 			}
 		}
 		if (!found) lines.add(key + "=" + value);
-		Files.write(f, lines, StandardCharsets.ISO_8859_1);
+		AtomicFiles.write(f, lines, StandardCharsets.ISO_8859_1);
 	}
 
 	void register(JavalinDefaultRoutingApi routes) {

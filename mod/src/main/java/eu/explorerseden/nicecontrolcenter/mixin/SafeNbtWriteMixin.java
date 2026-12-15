@@ -33,10 +33,11 @@ public abstract class SafeNbtWriteMixin {
 		Path dir = path.toAbsolutePath().getParent();
 		Path tmp = Files.createTempFile(dir, path.getFileName().toString() + ".", ".tmp");
 		try {
+			eu.explorerseden.nicecontrolcenter.core.AsyncFiles.matchPermissions(tmp, path);
 			try (FileChannel channel = FileChannel.open(tmp, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
 				ByteBuffer buffer = ByteBuffer.wrap(bytes.toByteArray());
 				while (buffer.hasRemaining()) channel.write(buffer);
-				channel.force(true);
+				if (eu.explorerseden.nicecontrolcenter.core.AsyncFiles.mayWaitForDisk()) channel.force(true);
 			}
 			try {
 				Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);

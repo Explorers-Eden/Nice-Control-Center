@@ -2,7 +2,6 @@ package eu.explorerseden.nicecontrolcenter;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
@@ -276,9 +275,7 @@ public final class ControlCenterConfig {
 	public void save() {
 		try {
 			Files.createDirectories(path().getParent());
-			try (Writer writer = Files.newBufferedWriter(path())) {
-				GSON.toJson(this, writer);
-			}
+			eu.explorerseden.nicecontrolcenter.core.AsyncFiles.writeNow(path(), GSON.toJson(this));
 			savedAt = Files.getLastModifiedTime(path()).toMillis();
 		} catch (IOException e) {
 			NiceControlCenter.LOGGER.warn("Config: could not save {}", path(), e);

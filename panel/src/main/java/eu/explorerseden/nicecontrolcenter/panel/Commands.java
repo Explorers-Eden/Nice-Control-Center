@@ -220,7 +220,7 @@ final class Commands {
 				fresh.addProperty("at", System.currentTimeMillis());
 				last = fresh;
 				try {
-					Files.writeString(cacheFile, fresh.toString(), StandardCharsets.UTF_8);
+					AtomicFiles.writeString(cacheFile, fresh.toString(), StandardCharsets.UTF_8);
 				} catch (IOException e) {
 					// Kept in memory.
 				}
@@ -366,7 +366,7 @@ final class Commands {
 			Map<String, String> notes = notes();
 			if (text.isEmpty()) notes.remove(name);
 			else notes.put(name, text);
-			Files.writeString(notesFile, Json.GSON.newBuilder().setPrettyPrinting().create().toJson(notes), StandardCharsets.UTF_8);
+			AtomicFiles.writeString(notesFile, Json.GSON.newBuilder().setPrettyPrinting().create().toJson(notes), StandardCharsets.UTF_8);
 			audit.log(me.name(), "commands.describe", "/" + name + (text.isEmpty() ? ": description removed" : ": " + text), clientIp(ctx));
 			json(ctx, Map.of("ok", true));
 		}));

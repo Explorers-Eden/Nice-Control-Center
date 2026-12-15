@@ -99,7 +99,7 @@ final class InfoPage {
 				return;
 			}
 			settings.links = next;
-			Files.writeString(settingsFile, Json.GSON.newBuilder().setPrettyPrinting().create().toJson(settings));
+			AtomicFiles.writeString(settingsFile, Json.GSON.newBuilder().setPrettyPrinting().create().toJson(settings));
 			writeLinks();
 			audit.log(me.name(), "commands.own", next.size() + " own commands: " + String.join(", ", next.stream().map(c -> "/" + c.command).toList()), clientIp(ctx));
 			json(ctx, Map.of("ok", true, "links", next));
@@ -286,7 +286,7 @@ final class InfoPage {
 				live = fresh;
 				liveAt = now;
 				try {
-					Files.writeString(cacheFile, fresh.toString(), StandardCharsets.UTF_8);
+					AtomicFiles.writeString(cacheFile, fresh.toString(), StandardCharsets.UTF_8);
 				} catch (IOException e) {
 					// Kept in memory.
 				}
@@ -545,7 +545,7 @@ final class InfoPage {
 					return;
 				}
 			}
-			Files.writeString(settingsFile, Json.GSON.newBuilder().setPrettyPrinting().create().toJson(next));
+			AtomicFiles.writeString(settingsFile, Json.GSON.newBuilder().setPrettyPrinting().create().toJson(next));
 			settings = next;
 			writeLinks();
 			audit.log(me.name(), "info.settings", (next.enabled ? "on" : "off") + ", " + next.configs.size() + " config files", clientIp(ctx));

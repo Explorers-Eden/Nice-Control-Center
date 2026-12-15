@@ -156,6 +156,9 @@ public final class Supervisor {
 		return null;
 	}
 
+	/** When the server process last wrote a console line. */
+	private volatile long lastOutputAt;
+
 	/** Sends "stop" and escalates if the server doesn't exit in time. */
 	public synchronized String stop() {
 		cancelPending();
@@ -171,19 +174,45 @@ public final class Supervisor {
 		send("stop");
 		Process p = process;
 		long timeout = settings.get().stopTimeoutSeconds;
-		timer.schedule(() -> {
-			if (p.isAlive()) {
-				panelLine("Still running after " + timeout + " s, sending SIGTERM");
-				p.destroy();
-				timer.schedule(() -> {
-					if (p.isAlive()) {
-						panelLine("Still running, killing the process");
-						p.destroyForcibly();
-					}
-				}, 15, TimeUnit.SECONDS);
-			}
-		}, timeout, TimeUnit.SECONDS);
+		long since = System.currentTimeMillis();
+		timer.schedule(() -> escalate(p, timeout, since, false), timeout, TimeUnit.SECONDS);
 		return null;
+	}
+
+	/** Seconds without console output after which a stopping server counts as stuck. */
+	private static final long QUIET_SECONDS = 20;
+
+	/**
+	 * Escalates a stop that takes too long, but not while the server still writes to its console
+	 * (saving chunks and data): a kill in the middle of a save leaves files cut short. Waits at most
+	 * three times the stop timeout before SIGTERM, and at most a minute more before the kill.
+	 */
+	private void escalate(Process p, long timeout, long since, boolean termSent) {
+		if (!p.isAlive()) return;
+		long now = System.currentTimeMillis();
+		boolean busy = now - lastOutputAt < QUIET_SECONDS * 1000;
+		if (!termSent) {
+			if (busy && now - since < timeout * 3000) {
+				timer.schedule(() -> escalate(p, timeout, since, false), 10, TimeUnit.SECONDS);
+				return;
+			}
+			panelLine("Still running after " + (now - since) / 1000 + " s, sending SIGTERM");
+			p.destroy();
+			long termAt = System.currentTimeMillis();
+			timer.schedule(() -> escalate(p, timeout, termAt, true), 15, TimeUnit.SECONDS);
+			return;
+		}
+		if (busy && now - since < 60_000) {
+			timer.schedule(() -> escalate(p, timeout, since, true), 10, TimeUnit.SECONDS);
+			return;
+		}
+		panelLine("Still running, killing the process");
+		p.destroyForcibly();
+	}
+
+	/** Longest a clean stop can take before the process is killed, see escalate. */
+	long longestStopSeconds() {
+		return settings.get().stopTimeoutSeconds * 3L + 75;
 	}
 
 	public synchronized String restart() {
@@ -224,7 +253,7 @@ public final class Supervisor {
 			if (state != State.STOPPING) stop();
 		}
 		try {
-			p.waitFor(settings.get().stopTimeoutSeconds + 20L, TimeUnit.SECONDS);
+			p.waitFor(longestStopSeconds(), TimeUnit.SECONDS);
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 		}
@@ -336,7 +365,7 @@ public final class Supervisor {
 	}
 
 	public void acceptEula() throws IOException {
-		Files.writeString(serverDir.resolve("eula.txt"),
+		AtomicFiles.writeString(serverDir.resolve("eula.txt"),
 				"# Accepted in the Nice Control Center panel (https://aka.ms/MinecraftEULA)\neula=true\n", StandardCharsets.UTF_8);
 	}
 
@@ -345,6 +374,7 @@ public final class Supervisor {
 			String line;
 			while ((line = in.readLine()) != null) {
 				line = ANSI.matcher(line).replaceAll("");
+				lastOutputAt = System.currentTimeMillis();
 				addLine(line);
 				if (DONE.matcher(line).find()) {
 					synchronized (this) {
