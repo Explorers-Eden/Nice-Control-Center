@@ -1,4 +1,7 @@
 # Minecraft Version(s): 26.1–26.4
+## 1.119.2
+- Updates from GitHub never offer an older version: a mod built by hand (not from a release) matched no release file, so an old release named like it was taken for an update (NiceMerl 1.8.3 was offered mod-v1.0.0). A release under the same version with a new file still counts
+- The log line for pack settings changed on the dashboard shows switches as on/off, not the pack's own values (Nice Mob Manager: "tru → fals")
 ## 1.119.1
 - Saved data can't be cut off any more: Minecraft writes the scoreboard, command storage (homes, waypoints and other data pack data), raids, maps and the like straight into the file, so a server killed during a save (a stop that took too long, a crash) left it half-written, and Minecraft then started it over empty. Now each such file is written next to the real one, flushed to disk and swapped in one step
 - A saved data file Minecraft can't read is kept as <file>.broken-<time> before Minecraft replaces it with an empty one, and the log says so

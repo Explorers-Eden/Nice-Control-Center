@@ -263,7 +263,9 @@ public final class PackSettings {
 				return setting.label() + ": " + error;
 			}
 			if (!value.equals(setting.value())) {
-				changes.add(setting.label() + ": " + setting.value() + " → " + value);
+				// Booleans as on/off: packs pick their own tokens (Nice Mob Manager: "tru"/"fals" for a macro).
+				boolean flag = "boolean".equals(setting.type());
+				changes.add(setting.label() + ": " + (flag ? onOff(setting, setting.value()) : setting.value()) + " → " + (flag ? onOff(setting, value) : value));
 			}
 			args.put(setting.key(), value);
 		}
@@ -437,6 +439,10 @@ public final class PackSettings {
 	}
 
 	/** An SNBT boolean as the dialog would read it: "true", or a byte stored with "set value true" (1). */
+	private static String onOff(Setting setting, String value) {
+		return value.equals(setting.onTrue()) ? "on" : value.equals(setting.onFalse()) ? "off" : value;
+	}
+
 	private static boolean isTrue(String value) {
 		return "true".equals(value) || "1".equals(value);
 	}

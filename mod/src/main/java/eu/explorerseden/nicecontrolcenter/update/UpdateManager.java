@@ -633,7 +633,11 @@ public final class UpdateManager {
 		} else {
 			same = entry.latestFile.equals(entry.file) || (!item.version().isEmpty() && normaliseTag(tag).equals(item.version()));
 		}
-		if (same) {
+		// Never "update" to an older version: a jar built by hand (not from a release) never matches a
+		// release file, and the newest fitting release may be older (NiceMerl 1.8.3 was offered
+		// mod-v1.0.0, whose file was named like the installed one). The same version with another
+		// file still counts: a zip replaced under its tag.
+		if (same || older(normaliseTag(tag), item.version())) {
 			entry.status = Status.UP_TO_DATE;
 			return;
 		}
@@ -690,6 +694,30 @@ public final class UpdateManager {
 		String t = tag.replaceFirst("^(mod-)?v", "");
 		int mc = t.indexOf("-mc");
 		return mc > 0 ? t.substring(0, mc) : t;
+	}
+
+	private static final java.util.regex.Pattern DOTTED = java.util.regex.Pattern.compile("^(\\d+(?:\\.\\d+)*)");
+
+	/**
+	 * True only when both read as dotted numbers ("1.8.3", "1.0.0+mc26.3") and latest is below
+	 * installed; anything else ("latest", no installed version) is not older.
+	 */
+	static boolean older(String latest, String installed) {
+		java.util.regex.Matcher a = DOTTED.matcher(latest == null ? "" : latest);
+		java.util.regex.Matcher b = DOTTED.matcher(installed == null ? "" : installed);
+		if (!a.find() || !b.find()) {
+			return false;
+		}
+		String[] x = a.group(1).split("\\.");
+		String[] y = b.group(1).split("\\.");
+		for (int i = 0; i < Math.max(x.length, y.length); i++) {
+			long p = i < x.length ? Long.parseLong(x[i]) : 0;
+			long q = i < y.length ? Long.parseLong(y[i]) : 0;
+			if (p != q) {
+				return p < q;
+			}
+		}
+		return false;
 	}
 
 	private static JsonObject primaryFile(JsonArray files) {
