@@ -1428,8 +1428,8 @@ dialog.pn-confirm .np-form-actions { justify-content: center; gap: 10px; }
 
 /* Support tag and ticket category cards: closed by default like the game cards, the header opens them. */
 .pn-sp-card > .pn-rw-head { margin-bottom: 0; flex-wrap: wrap; row-gap: 6px; }
-.pn-sp-card:not(.collapsed) > .pn-rw-head { margin-bottom: 4px; }
-.pn-sp-card:not(.collapsed) .pn-gm-chevron { transform: rotate(90deg); }
-.pn-sp-card.collapsed > :not(.pn-rw-head) { display: none; }
+.pn-sp-card:not(.sp-closed) > .pn-rw-head { margin-bottom: 4px; }
+.pn-sp-card:not(.sp-closed) .pn-gm-chevron { transform: rotate(90deg); }
+.pn-sp-card.sp-closed > :not(.pn-rw-head) { display: none; }
 .pn-sp-card.off > .pn-rw-head { opacity: .6; }
 .pn-sp-tools { display: inline-flex; gap: 6px; margin-left: auto; }

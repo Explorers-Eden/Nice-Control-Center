@@ -9723,7 +9723,7 @@
     if (!head || e.target.closest('input, button, label, select, a, textarea')) return false;
     const card = head.closest('.pn-sp-card');
     const item = list[+card.dataset.idx];
-    if (card.classList.toggle('collapsed')) { if (item && item.id) spOpen.delete(kind + item.id); }
+    if (card.classList.toggle('sp-closed')) { if (item && item.id) spOpen.delete(kind + item.id); }
     else if (item && item.id) spOpen.add(kind + item.id);
     spKeepOpen();
     return true;
@@ -9731,13 +9731,13 @@
   function spAll(box, kind, list, open) {
     box.querySelectorAll('.pn-sp-card').forEach((card) => {
       const item = list[+card.dataset.idx];
-      card.classList.toggle('collapsed', !open);
+      card.classList.toggle('sp-closed', !open);
       if (item && item.id) { if (open) spOpen.add(kind + item.id); else spOpen.delete(kind + item.id); }
     });
     spKeepOpen();
   }
   function spRemember(box, kind) {
-    box.querySelectorAll('.pn-sp-card:not(.collapsed)').forEach((card) => {
+    box.querySelectorAll('.pn-sp-card:not(.sp-closed)').forEach((card) => {
       if (!+card.dataset.id) spJustSaved.add(kind + 'n:' + (card.querySelector('[data-k="name"]') || {}).value?.trim());
     });
   }
@@ -9768,7 +9768,7 @@
     const d = sp.tags;
     const manage = can('support.manage');
     $('pn-tg-add').hidden = !manage;
-    $('pn-tg-list').innerHTML = d.tags.length ? d.tags.map((t, i) => `<section class="np-card pn-tg pn-sp-card${spIsOpen('t', t) ? '' : ' collapsed'}" data-tag="${i}" data-idx="${i}" data-id="${t.id}">
+    $('pn-tg-list').innerHTML = d.tags.length ? d.tags.map((t, i) => `<section class="np-card pn-tg pn-sp-card${spIsOpen('t', t) ? '' : ' sp-closed'}" data-tag="${i}" data-idx="${i}" data-id="${t.id}">
       ${spHead('t', t, '<i class="bi bi-tag"></i>', t.name || 'New tag', `<span class="np-chip">${t.uses || 0} use${t.uses === 1 ? '' : 's'}</span>${t.auto ? '<span class="np-chip gold">answers on its own</span>' : ''}`)}
       <div class="pn-tg-head"><label class="pn-field">Name <small class="pn-hint">for /tag</small><input type="text" data-k="name" value="${esc(t.name)}" maxlength="32" spellcheck="false" ${manage ? '' : 'disabled'}></label>
         <span class="pn-hint">${t.uses || 0} use${t.uses === 1 ? '' : 's'}</span>
@@ -9889,7 +9889,7 @@
   function renderCategories() {
     const d = sp.setup;
     const g = d.guild;
-    $('pn-ss2-cats').innerHTML = d.categories.length ? d.categories.map((c, i) => `<section class="np-card pn-cat pn-sp-card${spIsOpen('c', c) ? '' : ' collapsed'}${c.enabled !== false ? '' : ' off'}" data-cat="${i}" data-idx="${i}" data-id="${c.id}">
+    $('pn-ss2-cats').innerHTML = d.categories.length ? d.categories.map((c, i) => `<section class="np-card pn-cat pn-sp-card${spIsOpen('c', c) ? '' : ' sp-closed'}${c.enabled !== false ? '' : ' off'}" data-cat="${i}" data-idx="${i}" data-id="${c.id}">
       ${spHead('c', c, c.emoji ? esc(c.emoji) : '<i class="bi bi-ticket-perforated"></i>', c.name || 'New category',
         `${c.enabled !== false ? '' : '<span class="np-chip">not offered</span>'}<span class="np-chip">${(c.questions || []).length} question${(c.questions || []).length === 1 ? '' : 's'}</span>`)}
       <div class="pn-tg-head">

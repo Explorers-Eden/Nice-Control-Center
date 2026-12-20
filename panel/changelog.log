@@ -1,3 +1,5 @@
+## 1.101.1
+- Tags and ticket categories: closed cards show their header again (the closed state clashed with the folding of panel cards, so closed cards were empty boxes)
 ## 1.101.0
 - Sidebar: Tickets and Tags are each their own entry under Admin (Tickets keeps its Setup tab); old #support/tags links still open Tags
 - Tickets → Setup: "Ticket channels go to" picks the Discord category new ticket channels are made in, separate from the channel with the ticket message; a ticket category can still pick its own (its picker now offers "Default"), and /move follows the same rule
