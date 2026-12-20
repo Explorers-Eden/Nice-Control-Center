@@ -1,6 +1,6 @@
 # Support tickets and tags
 
-The panel's Discord bot (the one from **Community → Discord**) runs support tickets and tags. It replaces the discord-tickets bot. Find it under **Admin → Support**.
+The panel's Discord bot (the one from **Community → Discord**) runs support tickets and tags. It replaces the discord-tickets bot. Find them under **Admin → Tickets** (tickets and their Setup) and **Admin → Tags**.
 
 ## Before you start
 

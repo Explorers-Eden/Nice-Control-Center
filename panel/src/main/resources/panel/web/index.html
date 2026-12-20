@@ -1980,7 +1980,7 @@
 						<ol>
 							<li>On <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">discord.com/developers</a>: <b>New Application</b> → <b>Bot</b> → <b>Reset Token</b> and copy the token (or set it as <code>DISCORD_TOKEN</code> in the container).</li>
 							<li>On the same page, switch on <b>Message Content Intent</b>, and <b>Server Members Intent</b> for Admin → Moderation.</li>
-							<li><b>OAuth2</b> → <b>URL Generator</b>: scope <code>bot</code>; permissions <i>View Channels</i>, <i>Send Messages</i>, <i>Read Message History</i>, <i>Manage Webhooks</i>, <i>Manage Messages</i> (to remove codes posted in the link channel), <i>Manage Roles</i> (for roles of linked players), <i>Manage Channels</i> (for the channel topic), <i>Create Invite</i> (for the invite on the join screen). Open the link and add the bot to your server. For Admin → Support and Moderation it also needs <i>Kick</i>, <i>Ban</i> and <i>Timeout Members</i>, <i>Attach Files</i>, <i>Embed Links</i>, <i>View Audit Log</i> and the <code>applications.commands</code> scope: the Support and Moderation setup pages link an invite with all of them.</li>
+							<li><b>OAuth2</b> → <b>URL Generator</b>: scope <code>bot</code>; permissions <i>View Channels</i>, <i>Send Messages</i>, <i>Read Message History</i>, <i>Manage Webhooks</i>, <i>Manage Messages</i> (to remove codes posted in the link channel), <i>Manage Roles</i> (for roles of linked players), <i>Manage Channels</i> (for the channel topic), <i>Create Invite</i> (for the invite on the join screen). Open the link and add the bot to your server. For Admin → Tickets, Tags and Moderation it also needs <i>Kick</i>, <i>Ban</i> and <i>Timeout Members</i>, <i>Attach Files</i>, <i>Embed Links</i>, <i>View Audit Log</i> and the <code>applications.commands</code> scope: the Tickets and Moderation setup pages link an invite with all of them.</li>
 							<li>In Discord: <b>Settings</b> → <b>Advanced</b> → <b>Developer Mode</b>. Right-click your server → <b>Copy Server ID</b>, right-click a channel → <b>Copy Channel ID</b>.</li>
 						</ol>
 					</details>
@@ -2074,7 +2074,7 @@
 				<section class="np-card">
 					<h3 class="np-card-title"><i class="bi bi-tags"></i> Tags</h3>
 					<p class="np-card-intro">Saved answers. Anyone can post one with <code>/tag name</code> (members who aren't staff see it just for themselves); in a ticket, staff can insert one from the panel. A tag with a pattern can also answer on its own when a message matches.</p>
-					<div class="np-form-actions"><button type="button" class="np-btn" id="pn-tg-add"><i class="bi bi-plus-lg"></i> New tag</button></div>
+					<div class="np-form-actions"><button type="button" class="np-btn" id="pn-tg-add"><i class="bi bi-plus-lg"></i> New tag</button><span class="pn-sp-tools" id="pn-tg-all" data-dirty-ignore><button type="button" class="np-btn small" data-sp-all="open" title="Open every card"><i class="bi bi-arrows-expand"></i></button><button type="button" class="np-btn small" data-sp-all="close" title="Close every card"><i class="bi bi-arrows-collapse"></i></button></span></div>
 				</section>
 				<div id="pn-tg-list" class="pn-stack"></div>
 				<div class="pn-sticky-save">
@@ -2113,7 +2113,7 @@
 					<p class="np-card-intro">What members can open a ticket about, e.g. one per pack. With one category the message has a button; with more, a menu.</p>
 				</section>
 				<div id="pn-ss2-cats" class="pn-stack"></div>
-				<div class="np-form-actions"><button type="button" class="np-btn" id="pn-ss2-cat-add"><i class="bi bi-plus-lg"></i> Category</button></div>
+				<div class="np-form-actions"><button type="button" class="np-btn" id="pn-ss2-cat-add"><i class="bi bi-plus-lg"></i> Category</button><span class="pn-sp-tools" id="pn-ss2-cat-all" data-dirty-ignore><button type="button" class="np-btn small" data-sp-all="open" title="Open every card"><i class="bi bi-arrows-expand"></i></button><button type="button" class="np-btn small" data-sp-all="close" title="Close every card"><i class="bi bi-arrows-collapse"></i></button></span></div>
 				<section class="np-card">
 					<h3 class="np-card-title"><i class="bi bi-megaphone"></i> Ticket message</h3>
 					<p class="np-card-intro">The message members open tickets from. Save, then post it; posting again updates the same message.</p>

@@ -222,10 +222,11 @@
         { tab: 'mod:updates', label: 'Mods', perm: 'dashboard.view', desc: 'Newer versions of the installed mods and the resource pack.' }] },
     ] },
     { group: 'Admin', items: [
-      { id: 'support', hue: '#5fd6c8', label: 'Support', icon: 'bi-life-preserver', subs: [
+      { id: 'support', hue: '#5fd6c8', label: 'Tickets', icon: 'bi-life-preserver', subs: [
         { tab: 'tickets', label: 'Tickets', perm: 'support.view', desc: 'Discord support tickets, open and archived: read, search, answer, claim and close them.' },
-        { tab: 'tags', label: 'Tags', perm: 'support.view', desc: 'Saved answers for /tag, and ones the bot posts on its own when a message matches.' },
         { tab: 'supportsetup', label: 'Setup', perm: 'support.manage', desc: 'Ticket categories and their questions, staff roles, the ticket message, auto-close, and the discord-tickets import.' }] },
+      { id: 'tags', hue: '#7fd6a8', label: 'Tags', icon: 'bi-tags', subs: [
+        { tab: 'tags', label: 'Tags', perm: 'support.view', desc: 'Saved answers for /tag, and ones the bot posts on its own when a message matches.' }] },
       { id: 'moderation', hue: '#ff7a7a', label: 'Moderation', icon: 'bi-shield-check', subs: [
         { tab: 'modcases', label: 'Cases', perm: 'mod.view', desc: 'Look up members, warn, time out, kick or ban them, and every case so far.' },
         { tab: 'modlogs', label: 'Logs', perm: 'mod.view', desc: 'Deleted and edited messages, joins and leaves, bans, roles and nicknames on Discord.' },
@@ -245,6 +246,7 @@
     'games/points': 'points', 'games/reward-shops': 'rewardshops',
     'arenas': 'arenas', 'arenas/arenas': 'arenas', 'arenas/pools': 'arenas',
     'dungeons': 'dungeons', 'dungeons/dungeons': 'dungeons', 'dungeons/rooms': 'dungeons', 'dungeons/pads-queues': 'dungeons', 'dungeons/running-now': 'dungeons',
+    'support/tags': 'tags',
     'players/maintenance': 'maintenance', 'performance/reports': 'mod:reports', 'users': 'users', 'audit': 'audit', 'world/map': 'map',
   };
   /** Pages outside the sidebar (the user menu). */
@@ -9509,7 +9511,7 @@
   });
   ptlOpen(null);
 
-  // ── Support: tickets, tags, setup (Admin → Support) ────────────────────
+  // ── Support: tickets + setup (Admin → Tickets), tags (Admin → Tags) ────────────────────
 
   const sp = { list: [], open: null, openId: null, filters: { status: 'open', category: '', claimed: '', q: '' }, setup: null, tags: null, guild: null, lastSig: '' };
 
@@ -9705,6 +9707,50 @@
     }
   });
 
+  // Tag and ticket category cards open and close like the game cards (closed by default, remembered).
+  const spOpen = new Set((() => { try { return JSON.parse(localStorage.getItem('pn-sp-open') || '[]'); } catch (e) { return []; } })());
+  const spKeepOpen = () => { try { localStorage.setItem('pn-sp-open', JSON.stringify([...spOpen])); } catch (e) { /* private window */ } };
+  // New cards are open; once saved they get an id, so remember the open ones by name until then.
+  const spJustSaved = new Set();
+  const spIsOpen = (kind, item) => !item.id || spOpen.has(kind + item.id) || spJustSaved.has(kind + 'n:' + item.name);
+  function spHead(kind, item, icon, name, chips) {
+    return `<div class="pn-rw-head pn-gm-toggle" title="Open or close"><i class="bi bi-chevron-right pn-gm-chevron"></i>
+      <span class="pn-rw-give-icon">${icon}</span><b class="pn-gm-name" data-sp-name>${esc(name)}</b>${chips}</div>`;
+  }
+  /** Toggles a card from its header; true when the click was that. */
+  function spToggle(e, kind, list) {
+    const head = e.target.closest('.pn-gm-toggle');
+    if (!head || e.target.closest('input, button, label, select, a, textarea')) return false;
+    const card = head.closest('.pn-sp-card');
+    const item = list[+card.dataset.idx];
+    if (card.classList.toggle('collapsed')) { if (item && item.id) spOpen.delete(kind + item.id); }
+    else if (item && item.id) spOpen.add(kind + item.id);
+    spKeepOpen();
+    return true;
+  }
+  function spAll(box, kind, list, open) {
+    box.querySelectorAll('.pn-sp-card').forEach((card) => {
+      const item = list[+card.dataset.idx];
+      card.classList.toggle('collapsed', !open);
+      if (item && item.id) { if (open) spOpen.add(kind + item.id); else spOpen.delete(kind + item.id); }
+    });
+    spKeepOpen();
+  }
+  function spRemember(box, kind) {
+    box.querySelectorAll('.pn-sp-card:not(.collapsed)').forEach((card) => {
+      if (!+card.dataset.id) spJustSaved.add(kind + 'n:' + (card.querySelector('[data-k="name"]') || {}).value?.trim());
+    });
+  }
+  // The header follows the name field.
+  ['pn-tg-list', 'pn-ss2-cats'].forEach((id) => $(id).addEventListener('input', (e) => {
+    if (e.target.dataset.k !== 'name' && e.target.dataset.k !== 'emoji') return;
+    const card = e.target.closest('.pn-sp-card');
+    const name = card.querySelector('[data-k="name"]').value.trim();
+    card.querySelector('[data-sp-name]').textContent = name || (id === 'pn-tg-list' ? 'New tag' : 'New category');
+    const emoji = card.querySelector('[data-k="emoji"]');
+    if (emoji) card.querySelector('.pn-rw-give-icon').innerHTML = emoji.value.trim() ? esc(emoji.value.trim()) : '<i class="bi bi-ticket-perforated"></i>';
+  }));
+
   // Tags
 
   async function loadTags() {
@@ -9722,7 +9768,8 @@
     const d = sp.tags;
     const manage = can('support.manage');
     $('pn-tg-add').hidden = !manage;
-    $('pn-tg-list').innerHTML = d.tags.length ? d.tags.map((t, i) => `<section class="np-card pn-tg" data-tag="${i}" data-id="${t.id}">
+    $('pn-tg-list').innerHTML = d.tags.length ? d.tags.map((t, i) => `<section class="np-card pn-tg pn-sp-card${spIsOpen('t', t) ? '' : ' collapsed'}" data-tag="${i}" data-idx="${i}" data-id="${t.id}">
+      ${spHead('t', t, '<i class="bi bi-tag"></i>', t.name || 'New tag', `<span class="np-chip">${t.uses || 0} use${t.uses === 1 ? '' : 's'}</span>${t.auto ? '<span class="np-chip gold">answers on its own</span>' : ''}`)}
       <div class="pn-tg-head"><label class="pn-field">Name <small class="pn-hint">for /tag</small><input type="text" data-k="name" value="${esc(t.name)}" maxlength="32" spellcheck="false" ${manage ? '' : 'disabled'}></label>
         <span class="pn-hint">${t.uses || 0} use${t.uses === 1 ? '' : 's'}</span>
         ${manage ? '<button type="button" class="np-btn small danger" data-tg-del><i class="bi bi-trash"></i></button>' : ''}</div>
@@ -9750,6 +9797,11 @@
     }));
   }
 
+  [['pn-tg-all', 'pn-tg-list', 't', () => sp.tags.tags], ['pn-ss2-cat-all', 'pn-ss2-cats', 'c', () => sp.setup.categories]].forEach(([tools, box, kind, list]) =>
+    $(tools).addEventListener('click', (e) => {
+      const b = e.target.closest('[data-sp-all]');
+      if (b) spAll($(box), kind, list(), b.dataset.spAll === 'open');
+    }));
   $('pn-tg-add').addEventListener('click', () => {
     sp.tags.tags = collectTags();
     sp.tags.tags.unshift({ id: 0, name: '', content: '', regex: null, auto: false, cooldownS: 60, channelIds: [], uses: 0 });
@@ -9757,6 +9809,7 @@
     document.querySelector('#pn-tg-list [data-k="name"]').focus();
   });
   $('pn-tg-list').addEventListener('click', (e) => {
+    if (spToggle(e, 't', sp.tags.tags)) return;
     if (!e.target.closest('[data-tg-del]')) return;
     const card = e.target.closest('[data-tag]');
     sp.tags.tags = collectTags();
@@ -9783,6 +9836,7 @@
   $('pn-tg-save').addEventListener('click', async () => {
     try {
       await api('api/support/tags', { tags: collectTags() });
+      spRemember($('pn-tg-list'), 't');
       formMsg('pn-tg-msg', 'Saved.', true);
       setTimeout(loadTags, 1500);
     } catch (err) {
@@ -9835,7 +9889,9 @@
   function renderCategories() {
     const d = sp.setup;
     const g = d.guild;
-    $('pn-ss2-cats').innerHTML = d.categories.length ? d.categories.map((c, i) => `<section class="np-card pn-cat" data-cat="${i}" data-id="${c.id}">
+    $('pn-ss2-cats').innerHTML = d.categories.length ? d.categories.map((c, i) => `<section class="np-card pn-cat pn-sp-card${spIsOpen('c', c) ? '' : ' collapsed'}${c.enabled !== false ? '' : ' off'}" data-cat="${i}" data-idx="${i}" data-id="${c.id}">
+      ${spHead('c', c, c.emoji ? esc(c.emoji) : '<i class="bi bi-ticket-perforated"></i>', c.name || 'New category',
+        `${c.enabled !== false ? '' : '<span class="np-chip">not offered</span>'}<span class="np-chip">${(c.questions || []).length} question${(c.questions || []).length === 1 ? '' : 's'}</span>`)}
       <div class="pn-tg-head">
         <label class="pn-field pn-cat-emoji">Emoji<input type="text" data-k="emoji" value="${esc(c.emoji || '')}" maxlength="64" placeholder="🌸"></label>
         <label class="pn-field">Name<input type="text" data-k="name" value="${esc(c.name)}" maxlength="80" placeholder="e.g. the pack's name"></label>
@@ -9886,6 +9942,7 @@
     renderCategories();
   });
   $('pn-ss2-cats').addEventListener('click', (e) => {
+    if (spToggle(e, 'c', sp.setup.categories)) return;
     const card = e.target.closest('[data-cat]');
     if (!card) return;
     const i = +card.dataset.cat;
@@ -9915,6 +9972,7 @@
   $('pn-ss2-save').addEventListener('click', async () => {
     try {
       await api('api/support/setup', { settings: supportSettingsBody(), categories: collectCategories() });
+      spRemember($('pn-ss2-cats'), 'c');
       formMsg('pn-ss2-msg', 'Saved.', true);
       setTimeout(loadSupportSetup, 1500);
     } catch (err) {
@@ -10173,7 +10231,7 @@
 
   function ruleCard(key, title, desc, fields, r, actions) {
     return `<section class="np-card pn-am" data-rule="${key}">
-      <div class="pn-tg-head"><h4>${esc(title)}</h4><span class="np-switch"><input type="checkbox" data-r="on" ${r.on ? 'checked' : ''}><span></span></span></div>
+      <div class="pn-tg-head"><h4>${esc(title)}</h4><label class="np-switch" title="On / off"><input type="checkbox" data-r="on" ${r.on ? 'checked' : ''}><span></span></label></div>
       <p class="pn-hint">${esc(desc)}</p>
       <div class="pn-am-fields">${fields(r)}
         <label>Then<select data-r="action">${ACTION_OPTS(r.action, actions)}</select></label>

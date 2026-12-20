@@ -1425,3 +1425,11 @@ dialog.pn-confirm .np-form-actions { justify-content: center; gap: 10px; }
 .pn-ml-before + .pn-ml-after::before { content: '→ '; color: var(--faint); }
 .pn-ms-esc { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; font-size: var(--fs-sm); }
 .pn-ms-esc input[type="number"] { width: 80px; }
+
+/* Support tag and ticket category cards: closed by default like the game cards, the header opens them. */
+.pn-sp-card > .pn-rw-head { margin-bottom: 0; flex-wrap: wrap; row-gap: 6px; }
+.pn-sp-card:not(.collapsed) > .pn-rw-head { margin-bottom: 4px; }
+.pn-sp-card:not(.collapsed) .pn-gm-chevron { transform: rotate(90deg); }
+.pn-sp-card.collapsed > :not(.pn-rw-head) { display: none; }
+.pn-sp-card.off > .pn-rw-head { opacity: .6; }
+.pn-sp-tools { display: inline-flex; gap: 6px; margin-left: auto; }
