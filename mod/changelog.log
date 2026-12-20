@@ -1,4 +1,6 @@
 # Minecraft Version(s): 26.1–26.4
+## 1.119.3
+- "Player … standing on air - force-sending blocks below" in the log on every landing is gone (MC-311727, still in 26.4 and 26.4.1, like the standing-on-air mod did for 26.3): Minecraft judged it from where the player stood before the move, so each jump or fall counted. The check now runs after the move and only resends the blocks under the player when there really is nothing to stand on, and that line only shows in debug logs
 ## 1.119.2
 - Updates from GitHub never offer an older version: a mod built by hand (not from a release) matched no release file, so an old release named like it was taken for an update (NiceMerl 1.8.3 was offered mod-v1.0.0). A release under the same version with a new file still counts
 - The log line for pack settings changed on the dashboard shows switches as on/off, not the pack's own values (Nice Mob Manager: "tru → fals")
