@@ -15,10 +15,11 @@ The panel's Discord bot (the one from **Community → Discord**) runs support ti
 - **Staff roles**: see and handle every ticket. Server admins (Administrator or Manage Server) always count as staff.
 - **Open tickets per member**: 1 by default; 0 means no limit.
 - **Log channel**: a line for every ticket opened and closed.
+- **Ticket channels go to**: the Discord category new ticket channels are made in. It can differ from the channel with the ticket message. A category below can pick its own instead.
 - **Closing**: tickets nobody wrote in for N days get a warning, and close after the warning hours with no reply. The member can get the conversation as an HTML file in a DM.
 - **Categories**: what people open tickets about, e.g. one per pack. Each category has:
   - name, emoji, description;
-  - the Discord category its channels go into;
+  - the Discord category its channels go into (Default = the one above);
   - a channel name pattern (`{category}-{number}`, `{name}`);
   - an opening message;
   - extra staff roles;

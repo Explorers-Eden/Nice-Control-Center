@@ -83,6 +83,8 @@ final class Support {
 		public String panelColor = "#7983f5";
 		/** Where opened and closed tickets are noted; empty = nowhere. */
 		public String logChannelId = "";
+		/** Discord category for new ticket channels, for categories that don't name their own; empty = none. */
+		public String ticketCategoryId = "";
 		/** Ping the staff roles when a ticket opens. */
 		public boolean pingStaff = false;
 		/** At most this many open tickets per member (0 = no limit). */
@@ -182,6 +184,7 @@ final class Support {
 		if (next.closedDm == null) next.closedDm = "";
 		if (next.panelChannelId == null) next.panelChannelId = "";
 		if (next.logChannelId == null) next.logChannelId = "";
+		if (next.ticketCategoryId == null) next.ticketCategoryId = "";
 		if (next.panelText == null) next.panelText = "";
 		return null;
 	}
@@ -386,6 +389,7 @@ final class Support {
 		Settings s = settings;
 		if (!s.panelChannelId.isBlank() && guild.getTextChannelById(s.panelChannelId) == null) out.add("The ticket message channel isn't a text channel the bot can see.");
 		if (!s.logChannelId.isBlank() && guild.getTextChannelById(s.logChannelId) == null) out.add("The ticket log channel isn't a text channel the bot can see.");
+		if (!s.ticketCategoryId.isBlank() && guild.getCategoryById(s.ticketCategoryId) == null) out.add("The Discord category for ticket channels doesn't exist (tickets then open outside any category).");
 		try {
 			for (CategoryDef cat : categories()) {
 				if (!cat.discordCategoryId().isBlank() && guild.getCategoryById(cat.discordCategoryId()) == null)
@@ -807,7 +811,7 @@ final class Support {
 		name = name.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}_-]+", "-").replaceAll("-{2,}", "-").replaceAll("^-|-$", "");
 		if (name.isEmpty()) name = "ticket-" + number;
 		if (name.length() > 100) name = name.substring(0, 100);
-		Category parent = cat == null || cat.discordCategoryId().isBlank() ? null : guild.getCategoryById(cat.discordCategoryId());
+		Category parent = parentOf(guild, cat);
 		var action = guild.createTextChannel(name, parent)
 				.setTopic("Ticket #" + number + " · " + openerName + (cat == null ? "" : " · " + cat.name()))
 				.addRolePermissionOverride(guild.getPublicRole().getIdLong(), null, EnumSet.of(Permission.VIEW_CHANNEL))
@@ -1027,6 +1031,12 @@ final class Support {
 		return null;
 	}
 
+	/** The category's own Discord category, else the default from the settings; null = none. */
+	private Category parentOf(Guild guild, CategoryDef cat) {
+		String id = cat == null || cat.discordCategoryId() == null || cat.discordCategoryId().isBlank() ? settings.ticketCategoryId : cat.discordCategoryId();
+		return id == null || id.isBlank() ? null : guild.getCategoryById(id);
+	}
+
 	private String move(SlashCommandInteractionEvent e, Open open) throws SQLException {
 		String wanted = e.getOption("category").getAsString();
 		CategoryDef cat = categories().stream().filter(c -> String.valueOf(c.id()).equals(wanted) || c.name().equalsIgnoreCase(wanted)).findFirst().orElse(null);
@@ -1034,8 +1044,7 @@ final class Support {
 		TextChannel channel = e.getChannel().asTextChannel();
 		Guild guild = channel.getGuild();
 		var manager = channel.getManager();
-		Category parent = cat.discordCategoryId().isBlank() ? null : guild.getCategoryById(cat.discordCategoryId());
-		manager = manager.setParent(parent);
+		manager = manager.setParent(parentOf(guild, cat));
 		for (String roleId : staffRoles(cat)) {
 			if (guild.getRoleById(roleId) != null) manager = manager.putRolePermissionOverride(Long.parseLong(roleId), EnumSet.of(Permission.VIEW_CHANNEL,
 					Permission.MESSAGE_SEND, Permission.MESSAGE_HISTORY, Permission.MESSAGE_ATTACH_FILES, Permission.MESSAGE_EMBED_LINKS, Permission.MESSAGE_MANAGE), null);

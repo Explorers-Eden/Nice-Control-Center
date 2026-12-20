@@ -9826,6 +9826,7 @@
     form.panelColor.value = s.panelColor || '#7983f5';
     $('pn-ss2-panelchannel').innerHTML = chanSelect('name="panelChannelId"', s.panelChannelId, g.channels, 'Pick a channel');
     $('pn-ss2-logchannel').innerHTML = chanSelect('name="logChannelId"', s.logChannelId, g.channels, 'Nowhere');
+    $('pn-ss2-ticketcat').innerHTML = chanSelect('name="ticketCategoryId"', s.ticketCategoryId, g.categories, 'None');
     $('pn-ss2-staff').innerHTML = roleBox('staff', s.staffRoleIds, g.roles);
     $('pn-ss2-posted').textContent = s.panelMessageId ? 'Posted (Post again updates that message).' : 'Not posted yet.';
     renderCategories();
@@ -9844,7 +9845,7 @@
       </div>
       <label class="pn-field">Description <small class="pn-hint">shown in the menu</small><input type="text" data-k="description" value="${esc(c.description || '')}" maxlength="100"></label>
       <div class="np-form-grid">
-        <label class="np-form-row"><span>Discord category<span class="pn-comment">Where the ticket channels go</span></span>${chanSelect('data-k="discordCategoryId"', c.discordCategoryId, g.categories, 'None')}</label>
+        <label class="np-form-row"><span>Discord category<span class="pn-comment">Where this category's ticket channels go</span></span>${chanSelect('data-k="discordCategoryId"', c.discordCategoryId, g.categories, 'Default (from Tickets)')}</label>
         <label class="np-form-row"><span>Channel name<span class="pn-comment"><code>{category}</code>, <code>{number}</code>, <code>{name}</code></span></span><input type="text" data-k="channelName" value="${esc(c.channelName || '{category}-{number}')}" maxlength="90"></label>
       </div>
       <label class="pn-field">Opening message <small class="pn-hint"><code>{user}</code>, <code>{name}</code>, <code>{category}</code>, <code>{number}</code>; empty = a friendly default</small><textarea data-k="openingMessage" rows="3" maxlength="4000">${esc(c.openingMessage || '')}</textarea></label>
@@ -9905,7 +9906,7 @@
       enabled: form.enabled.checked, staffRoleIds: rolesOf(form, 'staff'),
       panelChannelId: form.panelChannelId.value, panelMessageId: sp.setup.settings.panelMessageId,
       panelTitle: form.panelTitle.value.trim(), panelText: form.panelText.value, panelButton: form.panelButton.value.trim(), panelColor: form.panelColor.value,
-      logChannelId: form.logChannelId.value, pingStaff: form.pingStaff.checked,
+      logChannelId: form.logChannelId.value, ticketCategoryId: form.ticketCategoryId.value, pingStaff: form.pingStaff.checked,
       maxOpenPerUser: +form.maxOpenPerUser.value || 0, autoCloseDays: +form.autoCloseDays.value || 0, autoCloseWarnHours: +form.autoCloseWarnHours.value || 24,
       autoCloseWarning: form.autoCloseWarning.value, transcriptDm: form.transcriptDm.checked, closedDm: form.closedDm.value,
     };
