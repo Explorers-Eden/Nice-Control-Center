@@ -222,6 +222,16 @@
         { tab: 'mod:updates', label: 'Mods', perm: 'dashboard.view', desc: 'Newer versions of the installed mods and the resource pack.' }] },
     ] },
     { group: 'Admin', items: [
+      { id: 'support', hue: '#5fd6c8', label: 'Support', icon: 'bi-life-preserver', subs: [
+        { tab: 'tickets', label: 'Tickets', perm: 'support.view', desc: 'Discord support tickets, open and archived: read, search, answer, claim and close them.' },
+        { tab: 'tags', label: 'Tags', perm: 'support.view', desc: 'Saved answers for /tag, and ones the bot posts on its own when a message matches.' },
+        { tab: 'supportsetup', label: 'Setup', perm: 'support.manage', desc: 'Ticket categories and their questions, staff roles, the ticket message, auto-close, and the discord-tickets import.' }] },
+      { id: 'moderation', hue: '#ff7a7a', label: 'Moderation', icon: 'bi-shield-check', subs: [
+        { tab: 'modcases', label: 'Cases', perm: 'mod.view', desc: 'Look up members, warn, time out, kick or ban them, and every case so far.' },
+        { tab: 'modlogs', label: 'Logs', perm: 'mod.view', desc: 'Deleted and edited messages, joins and leaves, bans, roles and nicknames on Discord.' },
+        { tab: 'automod', label: 'Auto-mod', perm: 'mod.view', desc: 'Rules against flood, spam in every channel, invites, links, mass mentions, blocked words, capitals and new accounts.' },
+        { tab: 'honeypots', label: 'Honeypots', perm: 'mod.view', desc: 'Trap channels for spam bots: whoever writes there is removed automatically.' },
+        { tab: 'modsetup', label: 'Setup', perm: 'mod.view', desc: 'Moderation on/off, moderator roles, log channels, messages to members and escalation.' }] },
       { id: 'admin', hue: '#c4a6ff', label: 'Panel access', icon: 'bi-person-gear', subs: [
         { tab: 'users', label: 'Users & roles', perm: 'users.admin', desc: 'Who can log in to the panel and what they may do.' },
         { tab: 'audit', label: 'Audit log', perm: 'audit.view', desc: 'Every change made through the panel, and by whom.' }] },
@@ -343,6 +353,7 @@
   let activeTab = '';
   let homeTicks = 0;
   let memTicks = 0;
+  let tkTicks = 0;
 
   // Backups and schedules change on their own (progress, next run): refresh the open tab.
   setInterval(() => {
@@ -357,6 +368,9 @@
     if (activeTab === 'mod:overview' && ++homeTicks % 5 === 0) loadHome();
     if (activeTab === 'players' && !document.querySelector('#pn-pl-form :focus')) loadPlayerLists();
     if (activeTab === 'stats' && Date.now() - (statsData ? statsData.to : 0) > 60000) loadStats();
+    // An open ticket shows new messages within a few seconds; the list follows less often.
+    if (activeTab === 'tickets' && ++tkTicks && sp.openId) openTicket(sp.openId, true);
+    if (activeTab === 'tickets' && tkTicks % 8 === 0 && !(document.activeElement && document.activeElement.closest('#pn-tk-filters'))) loadTickets(false);
   }, 2000);
 
   // ── The mod's dashboard inside the panel ──
@@ -676,6 +690,12 @@
     if (tab === 'schedule') loadSchedule();
     if (tab === 'users') loadUsers();
     if (tab === 'audit') loadAudit(true);
+    if (tab === 'tickets') { sp.lastSig = ''; loadTickets(true); }
+    if (tab === 'tags') loadTags();
+    if (tab === 'supportsetup') loadSupportSetup();
+    if (tab === 'modcases') loadModCases();
+    if (tab === 'modlogs') loadModLogs();
+    if (tab === 'automod' || tab === 'honeypots' || tab === 'modsetup') loadModSetup();
     if (tab === 'logfiles') loadLogFiles();
     // Boxes that fill the window are measured once the page shows (and again when the frame has drawn).
     setTimeout(fitHeights, 80);
@@ -9489,6 +9509,843 @@
   });
   ptlOpen(null);
 
+  // ── Support: tickets, tags, setup (Admin → Support) ────────────────────
+
+  const sp = { list: [], open: null, openId: null, filters: { status: 'open', category: '', claimed: '', q: '' }, setup: null, tags: null, guild: null, lastSig: '' };
+
+  /** Discord's markdown, made safe: bold, italics, code, links, mentions. */
+  function discordText(s, highlight) {
+    let t = esc(s || '');
+    if (highlight) t = t.replace(/\[\[\[/g, '<mark>').replace(/\]\]\]/g, '</mark>');
+    t = t.replace(/```(?:[a-z0-9]+\n)?([\s\S]*?)```/g, (m, code) => `<pre class="pn-tk-pre">${code}</pre>`)
+      .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+      .replace(/__([^_\n]+)__/g, '<u>$1</u>')
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>')
+      .replace(/~~([^~\n]+)~~/g, '<s>$1</s>')
+      .replace(/&lt;@!?(\d+)&gt;/g, '<span class="pn-tk-mention">@user</span>')
+      .replace(/&lt;@&amp;(\d+)&gt;/g, '<span class="pn-tk-mention">@role</span>')
+      .replace(/&lt;#(\d+)&gt;/g, '<span class="pn-tk-mention">#channel</span>')
+      .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+    return t;
+  }
+
+  /** Select of the server's text channels (or categories). */
+  function chanSelect(attr, value, list, empty) {
+    const known = list.some((c) => c.id === value);
+    return `<select ${attr}><option value="">${esc(empty)}</option>${list.map((c) => `<option value="${c.id}" ${c.id === value ? 'selected' : ''}>${c.parent !== undefined ? '#' : ''}${esc(c.name)}${c.parent ? ` (${esc(c.parent)})` : ''}</option>`).join('')}${value && !known ? `<option value="${esc(value)}" selected>${esc(value)} (not found)</option>` : ''}</select>`;
+  }
+
+  /** Checkboxes for roles (data-roles groups them). */
+  function roleBox(group, selected, roles) {
+    if (!roles.length) return '<p class="pn-hint">No roles to pick (the bot isn\'t connected).</p>';
+    const sel = new Set(selected || []);
+    return `<div class="pn-role-box" data-roles="${esc(group)}">${roles.map((r) => `<label class="pn-role-pick"><input type="checkbox" value="${r.id}" ${sel.has(r.id) ? 'checked' : ''}><span style="--role:${r.color || 'var(--faint)'}">${esc(r.name)}</span></label>`).join('')}${[...sel].filter((id) => !roles.some((r) => r.id === id)).map((id) => `<label class="pn-role-pick"><input type="checkbox" value="${esc(id)}" checked><span>${esc(id)} (gone)</span></label>`).join('')}</div>`;
+  }
+  const rolesOf = (root, group) => [...root.querySelectorAll(`[data-roles="${group}"] input:checked`)].map((i) => i.value);
+
+  function chanBox(group, selected, channels) {
+    const sel = new Set(selected || []);
+    return `<div class="pn-role-box" data-roles="${esc(group)}">${channels.map((c) => `<label class="pn-role-pick"><input type="checkbox" value="${c.id}" ${sel.has(c.id) ? 'checked' : ''}><span>#${esc(c.name)}</span></label>`).join('')}</div>`;
+  }
+
+  // Tickets
+
+  async function loadTickets(keepOpen) {
+    const f = sp.filters;
+    const qs = new URLSearchParams({ status: f.status, category: f.category, claimed: f.claimed, q: f.q });
+    try {
+      const data = await api('api/support/tickets?' + qs);
+      sp.list = data.tickets;
+      const sel = $('pn-tk-category');
+      const cur = sel.value;
+      sel.innerHTML = '<option value="">All categories</option>' + data.categories.map((c) => `<option value="${c.id}">${esc((c.emoji ? c.emoji + ' ' : '') + c.name)}</option>`).join('');
+      sel.value = cur;
+      $('pn-tk-off').hidden = data.enabled;
+      renderTicketList();
+      if (keepOpen && sp.openId) openTicket(sp.openId, true);
+    } catch (err) {
+      $('pn-tk-list').innerHTML = `<p class="pn-hint">${esc(err.message)}</p>`;
+    }
+  }
+
+  function renderTicketList() {
+    if (!sp.list.length) {
+      $('pn-tk-list').innerHTML = `<p class="pn-hint pn-tk-empty">${sp.filters.q ? 'Nothing found.' : 'No tickets here.'}</p>`;
+      return;
+    }
+    $('pn-tk-list').innerHTML = sp.list.map((t) => `<button type="button" class="pn-tk-item ${t.id === sp.openId ? 'on' : ''} ${t.status}" data-ticket="${t.id}">
+      <span class="pn-tk-top"><b>#${t.number}</b> ${esc(t.openerName)}<span class="pn-tk-when" title="${esc(dateTime(t.lastActivity))}">${esc(new Date(t.lastActivity).toLocaleDateString())}</span></span>
+      <span class="pn-tk-meta">${esc(t.categoryName || 'No category')}${t.claimedByName ? ` · 🙋 ${esc(t.claimedByName)}` : ''} · ${t.messages} message${t.messages === 1 ? '' : 's'}${t.status === 'open' ? ' · <span class="pn-tk-open">open</span>' : ''}${t.source !== 'panel' ? ' · imported' : ''}</span>
+      ${t.topic ? `<span class="pn-tk-topic">${esc(t.topic)}</span>` : ''}
+      ${t.snippet ? `<span class="pn-tk-snippet">${discordText(t.snippet, true)}</span>` : ''}
+    </button>`).join('');
+  }
+
+  async function openTicket(id, quiet) {
+    sp.openId = id;
+    document.querySelectorAll('#pn-tk-list .pn-tk-item').forEach((b) => b.classList.toggle('on', +b.dataset.ticket === id));
+    let data;
+    try {
+      data = await api('api/support/tickets/' + id);
+    } catch (err) {
+      if (!quiet) $('pn-tk-view').innerHTML = `<p class="pn-hint">${esc(err.message)}</p>`;
+      return;
+    }
+    if (sp.openId !== id) return;
+    const sig = JSON.stringify([data.ticket, data.messages.length, data.messages.map((m) => [m.content, m.deleted, m.edited])]);
+    if (quiet && sig === sp.lastSig) return;
+    sp.lastSig = sig;
+    sp.open = data;
+    const t = data.ticket;
+    const open = t.status === 'open';
+    const reply = can('support.reply');
+    const draft = $('pn-tk-text') ? $('pn-tk-text').value : '';
+    const log = $('pn-tk-msgs');
+    const atBottom = !log || log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+    const file = (a) => a.stored ? `api/support/tickets/${t.id}/files/${encodeURIComponent(a.stored)}` : a.url;
+    const isImage = (a) => /^image\//.test(a.contentType || '') || /\.(png|jpe?g|gif|webp)$/i.test(a.name || '');
+    $('pn-tk-view').innerHTML = `<div class="pn-tk-head">
+        <div><h4>#${t.number} · ${esc(t.categoryName || 'No category')}</h4>
+        <p class="pn-hint">Opened by <b>${esc(t.openerName)}</b> <code>${esc(t.openerId)}</code> · ${esc(dateTime(t.openedAt))}${t.claimedByName ? ` · claimed by <b>${esc(t.claimedByName)}</b>` : ''}${t.closedAt ? ` · closed ${esc(dateTime(t.closedAt))}${t.closedBy ? ' by ' + esc(t.closedBy) : ''}${t.closeReason ? ': ' + esc(t.closeReason) : ''}` : ''}${t.topic ? `<br>Topic: ${esc(t.topic)}` : ''}</p></div>
+        <div class="pn-tk-actions">
+          ${data.channelUrl ? `<a class="np-btn small" href="${esc(data.channelUrl)}" target="_blank" rel="noopener"><i class="bi bi-discord"></i> Open in Discord</a>` : ''}
+          <a class="np-btn small" href="api/support/tickets/${t.id}/transcript"><i class="bi bi-download"></i> Transcript</a>
+          ${reply && open ? (t.claimedByName ? '<button type="button" class="np-btn small" data-tk="release"><i class="bi bi-arrow-return-left"></i> Release</button>' : '<button type="button" class="np-btn small" data-tk="claim"><i class="bi bi-hand-index"></i> Claim</button>') : ''}
+          ${reply && open ? '<button type="button" class="np-btn small danger" data-tk="close"><i class="bi bi-lock"></i> Close</button>' : ''}
+          ${reply && !open ? '<button type="button" class="np-btn small" data-tk="reopen"><i class="bi bi-unlock"></i> Reopen</button>' : ''}
+        </div></div>
+      ${data.answers && data.answers.length ? `<dl class="pn-tk-answers">${data.answers.map((a) => `<dt>${esc(a.question)}</dt><dd>${discordText(a.answer || '—')}</dd>`).join('')}</dl>` : ''}
+      <div class="pn-tk-msgs" id="pn-tk-msgs">${data.messages.length ? data.messages.map((m) => `<div class="pn-tk-msg ${m.staff ? 'staff' : ''} ${m.bot ? 'bot' : ''} ${m.deleted ? 'deleted' : ''}">
+          ${m.avatar ? `<img class="pn-tk-av" src="${esc(m.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="pn-tk-av"></span>'}
+          <div class="pn-tk-body"><span class="pn-tk-who">${esc(m.author)}${m.panelUser ? ' <span class="pn-tk-tag">panel</span>' : m.staff ? ' <span class="pn-tk-tag">staff</span>' : ''}${m.bot ? ' <span class="pn-tk-tag">bot</span>' : ''}<span class="pn-tk-when" title="${esc(dateTime(m.at))}">${esc(new Date(m.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }))}${m.edited ? ' · edited' : ''}${m.deleted ? ' · deleted' : ''}</span></span>
+          ${m.content ? `<div class="pn-tk-text">${discordText(m.content)}</div>` : ''}
+          ${(m.embeds || []).map((e) => `<div class="pn-tk-embed">${e.title ? `<b>${esc(e.title)}</b>` : ''}${e.description ? `<div>${discordText(e.description)}</div>` : ''}${(e.fields || []).map((fl) => `<div><b>${esc(fl.name)}</b><div>${discordText(fl.value)}</div></div>`).join('')}</div>`).join('')}
+          ${(m.attachments || []).map((a) => `<div class="pn-tk-att">${isImage(a) && file(a) ? `<a href="${esc(file(a))}" target="_blank" rel="noopener"><img src="${esc(file(a))}" alt="${esc(a.name)}" loading="lazy" referrerpolicy="no-referrer"></a>` : ''}<a href="${esc(file(a) || '#')}" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i> ${esc(a.name)}</a>${a.stored ? '' : ' <span class="pn-hint">(Discord link, may have expired)</span>'}</div>`).join('')}
+          </div></div>`).join('') : '<p class="pn-hint">No messages yet.</p>'}</div>
+      ${reply && open ? `<form class="pn-tk-reply" id="pn-tk-reply">
+          <textarea id="pn-tk-text" rows="3" maxlength="2000" placeholder="Write to the ticket (Enter sends, Shift+Enter for a new line)"></textarea>
+          <div class="pn-tk-reply-row">
+            <select id="pn-tk-tag" aria-label="Insert a tag"><option value="">Insert tag…</option>${(data.tags || []).map((tg, i) => `<option value="${i}">${esc(tg.name)}</option>`).join('')}</select>
+            <span class="np-form-msg" id="pn-tk-msg"></span>
+            <button type="submit" class="np-btn primary small"><i class="bi bi-send"></i> Send as ${esc(me.name)}</button>
+          </div></form>` : ''}`;
+    if ($('pn-tk-text')) $('pn-tk-text').value = draft;
+    const box = $('pn-tk-msgs');
+    if (atBottom || !quiet) box.scrollTop = box.scrollHeight;
+  }
+
+  // Avatars Discord no longer has (old tickets): an empty circle instead of a broken picture.
+  $('pn-tk-view').addEventListener('error', (e) => { if (e.target.classList && e.target.classList.contains('pn-tk-av')) e.target.removeAttribute('src'); }, true);
+  $('pn-tk-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ticket]');
+    if (b) { sp.lastSig = ''; openTicket(+b.dataset.ticket); }
+  });
+  let tkSearchTimer = null;
+  $('pn-tk-filters').addEventListener('input', () => {
+    clearTimeout(tkSearchTimer);
+    tkSearchTimer = setTimeout(() => {
+      sp.filters = { status: $('pn-tk-status').value, category: $('pn-tk-category').value, claimed: $('pn-tk-claimed').value.trim(), q: $('pn-tk-search').value.trim() };
+      loadTickets(false);
+    }, 300);
+  });
+  $('pn-tk-view').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-tk]');
+    if (!b || !sp.open) return;
+    const t = sp.open.ticket;
+    const action = b.dataset.tk;
+    let body = {};
+    if (action === 'close') {
+      const reason = prompt(`Close ticket #${t.number}? The member sees the reason (optional):`, '');
+      if (reason === null) return;
+      body = { reason };
+    }
+    if (action === 'reopen' && !await confirmDialog({ title: `Reopen ticket #${t.number}?`, text: 'A new channel opens for the member, with the earlier conversation attached.', ok: 'Reopen', icon: 'bi-unlock', danger: false })) return;
+    b.disabled = true;
+    try {
+      await api(`api/support/tickets/${t.id}/${action}`, body);
+      sp.lastSig = '';
+      await loadTickets(true);
+    } catch (err) {
+      alert(err.message);
+      b.disabled = false;
+    }
+  });
+  $('pn-tk-view').addEventListener('change', (e) => {
+    if (e.target.id !== 'pn-tk-tag' || e.target.value === '') return;
+    const tag = sp.open.tags[+e.target.value];
+    const ta = $('pn-tk-text');
+    ta.value = (ta.value ? ta.value + '\n' : '') + tag.content;
+    e.target.value = '';
+    ta.focus();
+  });
+  $('pn-tk-view').addEventListener('keydown', (e) => {
+    if (e.target.id === 'pn-tk-text' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      $('pn-tk-reply').requestSubmit();
+    }
+  });
+  $('pn-tk-view').addEventListener('submit', async (e) => {
+    if (e.target.id !== 'pn-tk-reply') return;
+    e.preventDefault();
+    const ta = $('pn-tk-text');
+    const text = ta.value.trim();
+    if (!text) return;
+    ta.disabled = true;
+    try {
+      await api(`api/support/tickets/${sp.open.ticket.id}/send`, { text });
+      ta.value = '';
+      sp.lastSig = '';
+      await openTicket(sp.open.ticket.id, true);
+    } catch (err) {
+      $('pn-tk-msg').className = 'np-form-msg error';
+      $('pn-tk-msg').textContent = err.message;
+    } finally {
+      if ($('pn-tk-text')) { $('pn-tk-text').disabled = false; $('pn-tk-text').focus(); }
+    }
+  });
+
+  // Tags
+
+  async function loadTags() {
+    try {
+      sp.tags = await api('api/support/tags');
+    } catch (err) {
+      $('pn-tg-list').innerHTML = `<p class="pn-hint">${esc(err.message)}</p>`;
+      return;
+    }
+    renderTags();
+    Dirty.reset('supporttags');
+  }
+
+  function renderTags() {
+    const d = sp.tags;
+    const manage = can('support.manage');
+    $('pn-tg-add').hidden = !manage;
+    $('pn-tg-list').innerHTML = d.tags.length ? d.tags.map((t, i) => `<section class="np-card pn-tg" data-tag="${i}" data-id="${t.id}">
+      <div class="pn-tg-head"><label class="pn-field">Name <small class="pn-hint">for /tag</small><input type="text" data-k="name" value="${esc(t.name)}" maxlength="32" spellcheck="false" ${manage ? '' : 'disabled'}></label>
+        <span class="pn-hint">${t.uses || 0} use${t.uses === 1 ? '' : 's'}</span>
+        ${manage ? '<button type="button" class="np-btn small danger" data-tg-del><i class="bi bi-trash"></i></button>' : ''}</div>
+      <label class="pn-field">Text <small class="pn-hint">Discord markdown; at most 2000 characters</small><textarea data-k="content" rows="4" maxlength="2000" ${manage ? '' : 'disabled'}>${esc(t.content)}</textarea></label>
+      <div class="np-form-grid">
+        <label class="np-form-row"><span>Answers on its own<span class="pn-comment">When a member's message matches the pattern, the bot replies with this tag (never to bots, never in the chat bridge channel).</span></span><span class="np-switch"><input type="checkbox" data-k="auto" ${t.auto ? 'checked' : ''} ${manage ? '' : 'disabled'}><span></span></span></label>
+        <label class="np-form-row"><span>Wait before answering again<span class="pn-comment">Seconds, per channel</span></span><input type="number" data-k="cooldownS" min="0" max="86400" value="${t.cooldownS ?? 60}" ${manage ? '' : 'disabled'}></label>
+      </div>
+      <label class="pn-field">Pattern <small class="pn-hint">a regular expression; case doesn't matter, e.g. <code>crash(ed|es)?|latest\\.log</code></small><input type="text" data-k="regex" value="${esc(t.regex || '')}" spellcheck="false" ${manage ? '' : 'disabled'}></label>
+      <div class="pn-tg-test" data-dirty-ignore><input type="text" placeholder="Try a message here" data-tg-try><span class="pn-tg-result"></span></div>
+      <details class="pn-advanced"><summary>Channels where it answers on its own (none ticked = every channel but the chat bridge)</summary>${chanBox('ch' + i, t.channelIds, d.guild.channels)}</details>
+    </section>`).join('') : '<p class="pn-hint">No tags yet.</p>';
+  }
+
+  function collectTags() {
+    return [...document.querySelectorAll('#pn-tg-list [data-tag]')].map((card) => ({
+      id: +card.dataset.id || 0,
+      name: card.querySelector('[data-k="name"]').value.trim(),
+      content: card.querySelector('[data-k="content"]').value,
+      regex: card.querySelector('[data-k="regex"]').value.trim() || null,
+      auto: card.querySelector('[data-k="auto"]').checked,
+      cooldownS: +card.querySelector('[data-k="cooldownS"]').value || 0,
+      channelIds: rolesOf(card, 'ch' + card.dataset.tag),
+      uses: 0,
+    }));
+  }
+
+  $('pn-tg-add').addEventListener('click', () => {
+    sp.tags.tags = collectTags();
+    sp.tags.tags.unshift({ id: 0, name: '', content: '', regex: null, auto: false, cooldownS: 60, channelIds: [], uses: 0 });
+    renderTags();
+    document.querySelector('#pn-tg-list [data-k="name"]').focus();
+  });
+  $('pn-tg-list').addEventListener('click', (e) => {
+    if (!e.target.closest('[data-tg-del]')) return;
+    const card = e.target.closest('[data-tag]');
+    sp.tags.tags = collectTags();
+    sp.tags.tags.splice(+card.dataset.tag, 1);
+    renderTags();
+  });
+  let tgTimer = null;
+  $('pn-tg-list').addEventListener('input', (e) => {
+    const card = e.target.closest('[data-tag]');
+    if (!card || !(e.target.matches('[data-tg-try]') || e.target.dataset.k === 'regex')) return;
+    clearTimeout(tgTimer);
+    tgTimer = setTimeout(async () => {
+      const out = card.querySelector('.pn-tg-result');
+      const text = card.querySelector('[data-tg-try]').value;
+      const regex = card.querySelector('[data-k="regex"]').value;
+      if (!text || !regex) { out.textContent = ''; return; }
+      try {
+        const r = await api('api/support/regex-test', { regex, text });
+        out.className = 'pn-tg-result ' + (r.error ? 'bad' : r.match ? 'ok' : '');
+        out.textContent = r.error ? r.error : r.match ? '✓ matches' : 'no match';
+      } catch (err) { out.textContent = err.message; }
+    }, 250);
+  });
+  $('pn-tg-save').addEventListener('click', async () => {
+    try {
+      await api('api/support/tags', { tags: collectTags() });
+      formMsg('pn-tg-msg', 'Saved.', true);
+      setTimeout(loadTags, 1500);
+    } catch (err) {
+      formMsg('pn-tg-msg', err.message, false);
+    }
+  });
+
+  // Setup
+
+  async function loadSupportSetup() {
+    try {
+      sp.setup = await api('api/support/setup');
+    } catch (err) {
+      $('pn-ss2-problems').hidden = false;
+      $('pn-ss2-problems').textContent = err.message;
+      return;
+    }
+    renderSupportSetup();
+    Dirty.reset('supportsetup');
+  }
+
+  function renderSupportSetup() {
+    const d = sp.setup;
+    const s = d.settings;
+    const g = d.guild;
+    const form = $('pn-ss2-form');
+    const probs = d.problems || [];
+    $('pn-ss2-problems').hidden = !probs.length;
+    $('pn-ss2-problems').innerHTML = probs.map((p) => `<div>⚠️ ${esc(p)}</div>`).join('') + (probs.length && d.inviteUrl ? `<div><a href="${esc(d.inviteUrl)}" target="_blank" rel="noopener">Invite the bot again with all permissions</a></div>` : '');
+    form.enabled.checked = !!s.enabled;
+    form.maxOpenPerUser.value = s.maxOpenPerUser;
+    form.autoCloseDays.value = s.autoCloseDays;
+    form.autoCloseWarnHours.value = s.autoCloseWarnHours;
+    form.autoCloseWarning.value = s.autoCloseWarning || '';
+    form.transcriptDm.checked = !!s.transcriptDm;
+    form.closedDm.value = s.closedDm || '';
+    form.pingStaff.checked = !!s.pingStaff;
+    form.panelTitle.value = s.panelTitle || '';
+    form.panelText.value = s.panelText || '';
+    form.panelButton.value = s.panelButton || '';
+    form.panelColor.value = s.panelColor || '#7983f5';
+    $('pn-ss2-panelchannel').innerHTML = chanSelect('name="panelChannelId"', s.panelChannelId, g.channels, 'Pick a channel');
+    $('pn-ss2-logchannel').innerHTML = chanSelect('name="logChannelId"', s.logChannelId, g.channels, 'Nowhere');
+    $('pn-ss2-staff').innerHTML = roleBox('staff', s.staffRoleIds, g.roles);
+    $('pn-ss2-posted').textContent = s.panelMessageId ? 'Posted (Post again updates that message).' : 'Not posted yet.';
+    renderCategories();
+  }
+
+  function renderCategories() {
+    const d = sp.setup;
+    const g = d.guild;
+    $('pn-ss2-cats').innerHTML = d.categories.length ? d.categories.map((c, i) => `<section class="np-card pn-cat" data-cat="${i}" data-id="${c.id}">
+      <div class="pn-tg-head">
+        <label class="pn-field pn-cat-emoji">Emoji<input type="text" data-k="emoji" value="${esc(c.emoji || '')}" maxlength="64" placeholder="🌸"></label>
+        <label class="pn-field">Name<input type="text" data-k="name" value="${esc(c.name)}" maxlength="80" placeholder="e.g. the pack's name"></label>
+        <label class="np-check"><input type="checkbox" data-k="enabled" ${c.enabled !== false ? 'checked' : ''}> Offered</label>
+        <button type="button" class="np-btn small" data-cat-up title="Move up"><i class="bi bi-arrow-up"></i></button>
+        <button type="button" class="np-btn small danger" data-cat-del title="Remove"><i class="bi bi-trash"></i></button>
+      </div>
+      <label class="pn-field">Description <small class="pn-hint">shown in the menu</small><input type="text" data-k="description" value="${esc(c.description || '')}" maxlength="100"></label>
+      <div class="np-form-grid">
+        <label class="np-form-row"><span>Discord category<span class="pn-comment">Where the ticket channels go</span></span>${chanSelect('data-k="discordCategoryId"', c.discordCategoryId, g.categories, 'None')}</label>
+        <label class="np-form-row"><span>Channel name<span class="pn-comment"><code>{category}</code>, <code>{number}</code>, <code>{name}</code></span></span><input type="text" data-k="channelName" value="${esc(c.channelName || '{category}-{number}')}" maxlength="90"></label>
+      </div>
+      <label class="pn-field">Opening message <small class="pn-hint"><code>{user}</code>, <code>{name}</code>, <code>{category}</code>, <code>{number}</code>; empty = a friendly default</small><textarea data-k="openingMessage" rows="3" maxlength="4000">${esc(c.openingMessage || '')}</textarea></label>
+      <div class="pn-field">Staff of this category <small class="pn-hint">on top of the staff roles above</small>${roleBox('cat' + i, c.staffRoleIds, g.roles)}</div>
+      <div class="pn-field">Questions <small class="pn-hint">asked in a form before the ticket opens; at most 5</small>
+        <div class="pn-cat-qs">${(c.questions || []).map((q, j) => `<div class="pn-cat-q" data-q="${j}">
+          <input type="text" data-q-k="label" value="${esc(q.label)}" maxlength="45" placeholder="Question">
+          <select data-q-k="style"><option value="short">Short answer</option><option value="long" ${q.style === 'long' ? 'selected' : ''}>Long answer</option></select>
+          <input type="text" data-q-k="placeholder" value="${esc(q.placeholder || '')}" maxlength="100" placeholder="Example answer (optional)">
+          <label class="np-check"><input type="checkbox" data-q-k="required" ${q.required ? 'checked' : ''}> Required</label>
+          <button type="button" class="np-btn small" data-q-del><i class="bi bi-x-lg"></i></button></div>`).join('')}</div>
+        ${(c.questions || []).length < 5 ? '<button type="button" class="np-btn small" data-q-add><i class="bi bi-plus-lg"></i> Question</button>' : ''}</div>
+    </section>`).join('') : '<p class="pn-hint">No categories yet: add one for each pack (or topic) people ask about.</p>';
+  }
+
+  function collectCategories() {
+    return [...document.querySelectorAll('#pn-ss2-cats [data-cat]')].map((card) => ({
+      id: +card.dataset.id || 0,
+      name: card.querySelector('[data-k="name"]').value.trim(),
+      emoji: card.querySelector('[data-k="emoji"]').value.trim(),
+      description: card.querySelector('[data-k="description"]').value.trim(),
+      discordCategoryId: card.querySelector('[data-k="discordCategoryId"]').value,
+      channelName: card.querySelector('[data-k="channelName"]').value.trim(),
+      openingMessage: card.querySelector('[data-k="openingMessage"]').value,
+      enabled: card.querySelector('[data-k="enabled"]').checked,
+      staffRoleIds: rolesOf(card, 'cat' + card.dataset.cat),
+      questions: [...card.querySelectorAll('[data-q]')].map((q) => ({
+        label: q.querySelector('[data-q-k="label"]').value.trim(), style: q.querySelector('[data-q-k="style"]').value,
+        placeholder: q.querySelector('[data-q-k="placeholder"]').value.trim(), required: q.querySelector('[data-q-k="required"]').checked,
+      })),
+      sort: 0,
+    }));
+  }
+
+  $('pn-ss2-cat-add').addEventListener('click', () => {
+    sp.setup.categories = collectCategories();
+    sp.setup.categories.push({ id: 0, name: '', emoji: '', description: '', discordCategoryId: '', channelName: '{category}-{number}', openingMessage: '', enabled: true, staffRoleIds: [], questions: [] });
+    renderCategories();
+  });
+  $('pn-ss2-cats').addEventListener('click', (e) => {
+    const card = e.target.closest('[data-cat]');
+    if (!card) return;
+    const i = +card.dataset.cat;
+    const act = e.target.closest('[data-cat-del],[data-cat-up],[data-q-add],[data-q-del]');
+    if (!act) return;
+    const cats = collectCategories();
+    if (act.matches('[data-cat-del]')) cats.splice(i, 1);
+    if (act.matches('[data-cat-up]') && i > 0) [cats[i - 1], cats[i]] = [cats[i], cats[i - 1]];
+    if (act.matches('[data-q-add]')) cats[i].questions.push({ label: '', style: 'short', placeholder: '', required: true });
+    if (act.matches('[data-q-del]')) cats[i].questions.splice(+act.closest('[data-q]').dataset.q, 1);
+    sp.setup.categories = cats;
+    renderCategories();
+  });
+
+  function supportSettingsBody() {
+    const form = $('pn-ss2-form');
+    return {
+      enabled: form.enabled.checked, staffRoleIds: rolesOf(form, 'staff'),
+      panelChannelId: form.panelChannelId.value, panelMessageId: sp.setup.settings.panelMessageId,
+      panelTitle: form.panelTitle.value.trim(), panelText: form.panelText.value, panelButton: form.panelButton.value.trim(), panelColor: form.panelColor.value,
+      logChannelId: form.logChannelId.value, pingStaff: form.pingStaff.checked,
+      maxOpenPerUser: +form.maxOpenPerUser.value || 0, autoCloseDays: +form.autoCloseDays.value || 0, autoCloseWarnHours: +form.autoCloseWarnHours.value || 24,
+      autoCloseWarning: form.autoCloseWarning.value, transcriptDm: form.transcriptDm.checked, closedDm: form.closedDm.value,
+    };
+  }
+
+  $('pn-ss2-save').addEventListener('click', async () => {
+    try {
+      await api('api/support/setup', { settings: supportSettingsBody(), categories: collectCategories() });
+      formMsg('pn-ss2-msg', 'Saved.', true);
+      setTimeout(loadSupportSetup, 1500);
+    } catch (err) {
+      formMsg('pn-ss2-msg', err.message, false);
+    }
+  });
+  $('pn-ss2-form').addEventListener('submit', (e) => e.preventDefault());
+  $('pn-ss2-post').addEventListener('click', async () => {
+    const out = $('pn-ss2-post-msg');
+    if (Dirty.any()) { out.className = 'np-form-msg error'; out.textContent = 'Save first.'; return; }
+    try {
+      await api('api/support/post', {});
+      out.className = 'np-form-msg ok';
+      out.textContent = 'Posted.';
+      loadSupportSetup();
+    } catch (err) {
+      out.className = 'np-form-msg error';
+      out.textContent = err.message;
+    }
+  });
+  $('pn-ss2-import').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const out = $('pn-ss2-import-msg');
+    const body = new FormData();
+    for (const k of ['url', 'user', 'password', 'key']) body.append(k, f[k].value);
+    if (f.file.files[0]) body.append('file', f.file.files[0]);
+    out.className = 'np-form-msg';
+    out.textContent = 'Starting…';
+    try {
+      const res = await fetch('api/support/import', { method: 'POST', headers: { 'X-NCC': '1' }, body });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || res.statusText);
+      const r = await awaitJob(data.job, (p) => { out.textContent = p || 'Working…'; });
+      out.className = 'np-form-msg ok';
+      out.textContent = `Imported ${r.tickets} ticket${r.tickets === 1 ? '' : 's'} with ${r.messages} messages, ${r.categories} categor${r.categories === 1 ? 'y' : 'ies'} and ${r.tags} tag${r.tags === 1 ? '' : 's'}${r.skipped ? ` (${r.skipped} already there)` : ''}.`;
+      f.password.value = '';
+      f.key.value = '';
+      f.file.value = '';
+      loadSupportSetup();
+    } catch (err) {
+      out.className = 'np-form-msg error';
+      out.textContent = err.message;
+    }
+  });
+
+  // ── Moderation (Admin → Moderation) ────────────────────────────────────
+
+  const md = { setup: null, member: null, cases: [], logs: [], caseFilters: {}, logFilters: {} };
+  const MOD_TYPES = { warn: 'Warning', timeout: 'Timeout', untimeout: 'Timeout lifted', kick: 'Kick', ban: 'Ban', softban: 'Softban', unban: 'Unban' };
+  const human = (s) => { if (!s) return ''; if (s % 86400 === 0) return s / 86400 + ' d'; if (s % 3600 === 0) return s / 3600 + ' h'; if (s % 60 === 0) return s / 60 + ' min'; return s + ' s'; };
+
+  async function loadModCases() {
+    const f = md.caseFilters;
+    try {
+      const data = await api('api/mod/cases?' + new URLSearchParams({ q: f.q || '', type: f.type || '', source: f.source || '' }));
+      md.cases = data.cases;
+    } catch (err) {
+      $('pn-mc-rows').innerHTML = `<tr><td colspan="6">${esc(err.message)}</td></tr>`;
+      return;
+    }
+    $('pn-mc-act').hidden = !can('mod.act');
+    $('pn-mc-purge-card').hidden = !can('mod.act');
+    renderCaseRows($('pn-mc-rows'), md.cases);
+    if (!md.setup) { try { md.setup = await api('api/mod/setup'); renderPurgeChannels(); } catch (e) { /* no channels */ } }
+  }
+
+  function renderCaseRows(tbody, list) {
+    tbody.innerHTML = list.length ? list.map((c) => `<tr class="${c.active ? '' : 'pn-mc-inactive'}">
+      <td>#${c.id}</td>
+      <td title="${esc(dateTime(c.at))}">${esc(new Date(c.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }))}</td>
+      <td><span class="pn-mc-type ${c.type}">${esc(MOD_TYPES[c.type] || c.type)}</span>${c.duration ? ` ${esc(human(c.duration))}` : ''}</td>
+      <td><button type="button" class="pn-link-btn" data-member="${esc(c.userId)}">${esc(c.userName || c.userId)}</button></td>
+      <td><span data-reason="${c.id}">${esc(c.reason)}</span>${c.excerpt ? `<div class="pn-hint pn-mc-excerpt">“${esc(c.excerpt)}”</div>` : ''}</td>
+      <td>${esc(c.moderator || '')}${c.source !== 'manual' && c.source !== 'panel' ? ` <span class="pn-hint">(${esc(c.source)}${c.rule ? ': ' + esc(c.rule) : ''})</span>` : c.source === 'panel' ? ' <span class="pn-hint">(panel)</span>' : ''}
+        ${can('mod.act') ? `<button type="button" class="pn-link-btn" data-edit-case="${c.id}" title="Change the reason"><i class="bi bi-pencil"></i></button>` : ''}</td></tr>`).join('') : '<tr><td colspan="6" class="pn-hint">No cases.</td></tr>';
+  }
+
+  function renderPurgeChannels() {
+    if (!md.setup) return;
+    $('pn-mc-purge-ch').innerHTML = chanSelect('id="pn-mc-purge-channel"', '', md.setup.guild.channels, 'Pick a channel');
+  }
+
+  let mcTimer = null;
+  $('pn-mc-filters').addEventListener('input', () => {
+    clearTimeout(mcTimer);
+    mcTimer = setTimeout(() => {
+      md.caseFilters = { q: $('pn-mc-search').value.trim(), type: $('pn-mc-type').value, source: $('pn-mc-source').value };
+      loadModCases();
+    }, 300);
+  });
+
+  document.addEventListener('click', async (e) => {
+    const m = e.target.closest('[data-member]');
+    if (m && m.closest('[data-tab="modcases"], [data-tab="modlogs"]')) {
+      if (activeTab !== 'modcases') selectTab('modcases');
+      showMember(m.dataset.member);
+      return;
+    }
+    const ed = e.target.closest('[data-edit-case]');
+    if (ed) {
+      const id = ed.dataset.editCase;
+      const cur = (md.cases.find((c) => String(c.id) === id) || (md.member && md.member.cases.find((c) => String(c.id) === id)) || {}).reason || '';
+      const reason = prompt(`New reason for case #${id}:`, cur);
+      if (!reason) return;
+      try {
+        await api('api/mod/cases/' + id, { reason });
+        loadModCases();
+        if (md.member) showMember(md.member.id);
+      } catch (err) { alert(err.message); }
+    }
+  });
+
+  let mmTimer = null;
+  $('pn-mc-find').addEventListener('input', () => {
+    clearTimeout(mmTimer);
+    const q = $('pn-mc-find').value.trim();
+    mmTimer = setTimeout(async () => {
+      if (!q) { $('pn-mc-found').innerHTML = ''; return; }
+      try {
+        const r = await api('api/mod/members?q=' + encodeURIComponent(q));
+        $('pn-mc-found').innerHTML = r.members.length ? r.members.map((m) => `<button type="button" class="pn-mc-found" data-member="${esc(m.id)}">${m.avatar ? `<img src="${esc(m.avatar)}" alt="" referrerpolicy="no-referrer">` : ''}<b>${esc(m.name)}</b> ${m.user ? '@' + esc(m.user) : ''}${m.member ? '' : ' <span class="pn-hint">(not on the server)</span>'}</button>`).join('') : '<span class="pn-hint">Nobody found. A Discord user ID always works.</span>';
+      } catch (err) { $('pn-mc-found').textContent = err.message; }
+    }, 350);
+  });
+
+  async function showMember(id) {
+    $('pn-mc-member').hidden = false;
+    $('pn-mc-member-info').innerHTML = '<p class="pn-hint">Loading…</p>';
+    let m;
+    try {
+      m = await api('api/mod/members/' + encodeURIComponent(id));
+    } catch (err) {
+      $('pn-mc-member-info').innerHTML = `<p class="pn-hint">${esc(err.message)}</p>`;
+      return;
+    }
+    md.member = m;
+    const days = (t) => Math.floor((Date.now() - t) / 86400000);
+    $('pn-mc-member-info').innerHTML = `<div class="pn-mc-card">
+      ${m.avatar ? `<img src="${esc(m.avatar)}" alt="" class="pn-mc-av" referrerpolicy="no-referrer">` : ''}
+      <div><h4>${esc(m.name || m.user || m.id)} ${m.user ? `<small>@${esc(m.user)}</small>` : ''}</h4>
+      <p class="pn-hint"><code>${esc(m.id)}</code>${m.created ? ` · account ${days(m.created)} days old` : ''}${m.joined ? ` · joined ${esc(dateTime(m.joined))}` : ''}${m.member === false ? ' · not on the server' : ''}${m.banned ? ' · <b>banned</b>' + (m.banReason ? ': ' + esc(m.banReason) : '') : ''}${m.timeoutUntil ? ` · timed out until ${esc(dateTime(m.timeoutUntil))}` : ''}</p>
+      ${m.player ? `<p class="pn-hint"><i class="bi bi-controller"></i> Minecraft: <b>${esc(m.player.name)}</b></p>` : ''}
+      ${m.roles && m.roles.length ? `<div class="pn-mc-roles">${m.roles.map((r) => `<span style="--role:${r.color || 'var(--faint)'}">${esc(r.name)}</span>`).join('')}</div>` : ''}
+      ${m.canAct === false ? '<p class="pn-hint">⚠️ The bot can\'t act on this member (their role is above the bot\'s, or they own the server).</p>' : ''}</div></div>`;
+    $('pn-mc-also-game').hidden = !m.player;
+    renderCaseRows($('pn-mc-member-rows'), m.cases || []);
+    $('pn-mc-act').dataset.user = m.id;
+    $('pn-mc-member').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  $('pn-mc-act').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const type = e.submitter && e.submitter.dataset.action;
+    if (!type || !md.member) return;
+    const out = $('pn-mc-act-msg');
+    const label = MOD_TYPES[type] || type;
+    if (['kick', 'ban', 'softban'].includes(type) && !await confirmDialog({ title: `${label}: ${md.member.name || md.member.user || md.member.id}?`, text: f.reason.value.trim() ? 'Reason: ' + f.reason.value.trim() : 'No reason given.', ok: label, icon: 'bi-hammer' })) return;
+    try {
+      const r = await api('api/mod/action', { type, userId: md.member.id, reason: f.reason.value.trim(), duration: f.duration.value.trim(), deleteDays: f.deleteDays.value, alsoGame: f.alsoGame.checked });
+      out.className = 'np-form-msg ok';
+      out.textContent = `${label} done${r.case ? ` (case #${r.case})` : ''}.${r.game ? ' ' + r.game : ''}`;
+      f.reason.value = '';
+      showMember(md.member.id);
+      loadModCases();
+    } catch (err) {
+      out.className = 'np-form-msg error';
+      out.textContent = err.message;
+    }
+  });
+
+  $('pn-mc-purge').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const out = $('pn-mc-purge-msg');
+    const ch = $('pn-mc-purge-channel');
+    const f = e.target;
+    if (!ch || !ch.value) { out.className = 'np-form-msg error'; out.textContent = 'Pick a channel.'; return; }
+    if (!await confirmDialog({ title: `Delete up to ${f.count.value} messages?`, text: 'In #' + ch.selectedOptions[0].textContent.replace(/^#/, '') + '. Deleted messages can\'t be brought back.', ok: 'Delete', icon: 'bi-trash' })) return;
+    try {
+      const r = await api('api/mod/purge', { channelId: ch.value, count: f.count.value, userId: f.userId.value.trim(), contains: f.contains.value });
+      out.className = 'np-form-msg ok';
+      out.textContent = `Deleted ${r.deleted} message${r.deleted === 1 ? '' : 's'}.`;
+    } catch (err) {
+      out.className = 'np-form-msg error';
+      out.textContent = err.message;
+    }
+  });
+
+  // Logs
+
+  const LOG_TYPES = { message_delete: 'Message deleted', message_edit: 'Message edited', purge: 'Purge', join: 'Joined', leave: 'Left', ban: 'Ban', unban: 'Unban', kick: 'Kick',
+    timeout: 'Timeout', untimeout: 'Timeout lifted', nick: 'Nickname', roles: 'Roles', automod: 'Auto-mod', honeypot: 'Honeypot', slowmode: 'Slowmode', lock: 'Locked', unlock: 'Unlocked' };
+
+  async function loadModLogs() {
+    const f = md.logFilters;
+    try {
+      const data = await api('api/mod/logs?' + new URLSearchParams({ q: f.q || '', type: f.type || '' }));
+      md.logs = data.logs;
+    } catch (err) {
+      $('pn-ml-rows').innerHTML = `<tr><td colspan="4">${esc(err.message)}</td></tr>`;
+      return;
+    }
+    $('pn-ml-rows').innerHTML = md.logs.length ? md.logs.map((l) => {
+      const extra = l.extra || {};
+      let what = '';
+      if (l.type === 'message_edit') what = `<div class="pn-ml-before">${discordText(l.before)}</div><div class="pn-ml-after">${discordText(l.after)}</div>`;
+      else if (l.type === 'join') what = `account ${extra.accountAgeDays} day${extra.accountAgeDays === 1 ? '' : 's'} old`;
+      else if (l.type === 'automod') what = `${esc(extra.rule || '')}: ${esc(extra.detail || '')} → ${esc(extra.action || '')}${l.before ? `<div class="pn-ml-before">${discordText(l.before)}</div>` : ''}`;
+      else if (l.type === 'purge') what = `${extra.count || 0} messages${l.before ? `<details><summary>show</summary><div class="pn-ml-before">${discordText(l.before)}</div></details>` : ''}`;
+      else if (l.type === 'nick') what = `${esc(l.before || '—')} → ${esc(l.after || '—')}`;
+      else what = (l.before ? `<div class="pn-ml-before">${discordText(l.before)}</div>` : '') + (l.after ? `<div>${discordText(l.after)}</div>` : '');
+      return `<tr><td title="${esc(dateTime(l.at))}">${esc(new Date(l.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }))}</td>
+        <td>${esc(LOG_TYPES[l.type] || l.type)}${l.channel ? `<div class="pn-hint">#${esc(l.channel)}</div>` : ''}</td>
+        <td>${l.userId ? `<button type="button" class="pn-link-btn" data-member="${esc(l.userId)}">${esc(l.userName || l.userId)}</button>` : ''}${l.actor ? `<div class="pn-hint">by ${esc(l.actor)}</div>` : ''}</td>
+        <td>${what}</td></tr>`;
+    }).join('') : '<tr><td colspan="4" class="pn-hint">Nothing logged (yet). Logs start once moderation is on.</td></tr>';
+  }
+  let mlTimer = null;
+  $('pn-ml-filters').addEventListener('input', () => {
+    clearTimeout(mlTimer);
+    mlTimer = setTimeout(() => {
+      md.logFilters = { q: $('pn-ml-search').value.trim(), type: $('pn-ml-type').value };
+      loadModLogs();
+    }, 300);
+  });
+  $('pn-ml-type').innerHTML = '<option value="">Everything</option>' + Object.entries(LOG_TYPES).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+
+  // Auto-mod, honeypots, setup: one settings object, three pages.
+
+  async function loadModSetup() {
+    try {
+      md.setup = await api('api/mod/setup');
+    } catch (err) {
+      $('pn-ms-problems').hidden = false;
+      $('pn-ms-problems').textContent = err.message;
+      return;
+    }
+    renderModSetup();
+    renderAutomod();
+    renderHoneypots();
+    for (const t of ['automod', 'honeypots', 'modsetup']) Dirty.reset(t);
+  }
+
+  const ACTION_OPTS = (cur, opts) => opts.map(([v, l]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`).join('');
+  const RULE_ACTIONS = [['delete', 'Delete the message'], ['warn', 'Delete + warn'], ['timeout', 'Delete + timeout'], ['kick', 'Delete + kick'], ['ban', 'Delete + ban']];
+  const AUTOMOD_RULES = [
+    ['flood', 'Flood', 'Too many messages in a short time.', (r) => `<label>Messages<input type="number" data-r="count" min="2" max="50" value="${r.count}"></label><label>within seconds<input type="number" data-r="seconds" min="1" max="120" value="${r.seconds}"></label>`],
+    ['spread', 'Same message everywhere', 'The same text posted in several channels: the typical spam bot (all copies are deleted).', (r) => `<label>Channels<input type="number" data-r="count" min="2" max="20" value="${r.count}"></label><label>within seconds<input type="number" data-r="seconds" min="5" max="3600" value="${r.seconds}"></label>`],
+    ['invites', 'Invites to other servers', 'Invites to your own server are always fine.', (r) => `<label class="pn-wide">Also allowed invite codes <small>(comma separated)</small><input type="text" data-r="list" value="${esc(r.list.join(', '))}"></label>`],
+    ['links', 'Links', 'Links to domains not on the list (subdomains count as their domain).', (r) => `<label class="pn-wide">Allowed domains <small>(comma separated)</small><textarea data-r="list" rows="2">${esc(r.list.join(', '))}</textarea></label>`],
+    ['mentions', 'Mass mentions', 'Many members or roles mentioned in one message (@everyone counts as 5).', (r) => `<label>Mentions<input type="number" data-r="count" min="2" max="100" value="${r.count}"></label>`],
+    ['words', 'Blocked words', 'Words or patterns (regular expressions; case doesn\'t matter), one per line.', (r) => `<label class="pn-wide">Words or patterns<textarea data-r="list" rows="3" spellcheck="false">${esc(r.list.join('\n'))}</textarea></label>`],
+    ['caps', 'Capitals', 'Messages that are mostly capital letters.', (r) => `<label>Percent<input type="number" data-r="percent" min="30" max="100" value="${r.percent}"></label><label>in messages of letters<input type="number" data-r="count" min="5" max="500" value="${r.count}"></label>`],
+  ];
+
+  function ruleCard(key, title, desc, fields, r, actions) {
+    return `<section class="np-card pn-am" data-rule="${key}">
+      <div class="pn-tg-head"><h4>${esc(title)}</h4><span class="np-switch"><input type="checkbox" data-r="on" ${r.on ? 'checked' : ''}><span></span></span></div>
+      <p class="pn-hint">${esc(desc)}</p>
+      <div class="pn-am-fields">${fields(r)}
+        <label>Then<select data-r="action">${ACTION_OPTS(r.action, actions)}</select></label>
+        <label class="pn-am-min" ${r.action === 'timeout' ? '' : 'hidden'}>Timeout minutes<input type="number" data-r="minutes" min="1" max="40320" value="${r.minutes}"></label>
+      </div></section>`;
+  }
+
+  function renderAutomod() {
+    const a = md.setup.settings.automod;
+    const g = md.setup.guild;
+    $('pn-am-rules').innerHTML = AUTOMOD_RULES.map(([k, t, d, f]) => ruleCard(k, t, d, f, a[k], RULE_ACTIONS)).join('')
+      + ruleCard('newAccount', 'New accounts', 'Accounts younger than this many days when they join the server (needs the Server Members Intent).',
+        (r) => `<label>Days<input type="number" data-r="count" min="1" max="365" value="${r.count}"></label>`, a.newAccount, [['log', 'Only note it'], ['timeout', 'Timeout'], ['kick', 'Kick'], ['ban', 'Ban']]);
+    $('pn-am-ignored-roles').innerHTML = roleBox('amroles', a.ignoredRoleIds, g.roles);
+    $('pn-am-ignored-channels').innerHTML = chanBox('amchannels', a.ignoredChannelIds, g.channels);
+  }
+  $('pn-am-rules').addEventListener('change', (e) => {
+    if (e.target.dataset.r !== 'action') return;
+    e.target.closest('.pn-am').querySelector('.pn-am-min').hidden = e.target.value !== 'timeout';
+  });
+
+  function collectAutomod() {
+    const a = { ignoredRoleIds: rolesOf($('pn-am-page'), 'amroles'), ignoredChannelIds: rolesOf($('pn-am-page'), 'amchannels') };
+    document.querySelectorAll('#pn-am-rules [data-rule]').forEach((card) => {
+      const old = md.setup.settings.automod[card.dataset.rule];
+      const r = { ...old };
+      card.querySelectorAll('[data-r]').forEach((i) => {
+        const k = i.dataset.r;
+        if (k === 'on') r.on = i.checked;
+        else if (k === 'list') r.list = i.value.split(k === 'list' && i.tagName === 'TEXTAREA' && card.dataset.rule === 'words' ? /\n/ : /[,\n]/).map((x) => x.trim()).filter(Boolean);
+        else if (k === 'action') r.action = i.value;
+        else r[k] = +i.value || 0;
+      });
+      a[card.dataset.rule] = r;
+    });
+    return a;
+  }
+
+  function renderHoneypots() {
+    const s = md.setup.settings;
+    const g = md.setup.guild;
+    $('pn-hp-list').innerHTML = s.honeypots.length ? s.honeypots.map((h, i) => `<section class="np-card pn-hp" data-hp="${i}">
+      <div class="pn-tg-head"><label class="pn-field">Channel${chanSelect('data-h="channelId"', h.channelId, g.channels, 'Pick a channel')}</label>
+        <button type="button" class="np-btn small" data-hp-warn ${h.channelId ? '' : 'disabled'}><i class="bi bi-pin-angle"></i> ${h.warningMessageId ? 'Update' : 'Post'} the warning</button>
+        <button type="button" class="np-btn small danger" data-hp-del><i class="bi bi-trash"></i></button></div>
+      <div class="pn-am-fields">
+        <label>Anyone who writes here<select data-h="action">${ACTION_OPTS(h.action, [['softban', 'Softban (removed + messages deleted)'], ['ban', 'Ban'], ['kick', 'Kick'], ['timeout', 'Timeout'], ['delete', 'Only delete the message']])}</select></label>
+        <label>Delete their messages of the last days<input type="number" data-h="deleteDays" min="0" max="7" value="${h.deleteDays}"></label>
+        <label>Timeout minutes<input type="number" data-h="minutes" min="1" max="40320" value="${h.minutes}"></label>
+      </div>
+      <label class="pn-field">Warning <small class="pn-hint">posted and pinned in the channel, so real members know</small><textarea data-h="warning" rows="2">${esc(h.warning || '')}</textarea></label>
+      <details class="pn-advanced"><summary>Roles it never hits (moderators and bots never count anyway)</summary>${roleBox('hp' + i, h.ignoredRoleIds, g.roles)}</details>
+      <span class="np-form-msg" data-hp-msg></span>
+    </section>`).join('') : '<p class="pn-hint">No honeypot channels yet.</p>';
+  }
+
+  function collectHoneypots() {
+    return [...document.querySelectorAll('#pn-hp-list [data-hp]')].map((card) => {
+      const old = md.setup.settings.honeypots[+card.dataset.hp] || {};
+      const v = (k) => card.querySelector(`[data-h="${k}"]`).value;
+      return { channelId: v('channelId'), action: v('action'), deleteDays: +v('deleteDays') || 0, minutes: +v('minutes') || 60, warning: v('warning'),
+        warningMessageId: old.channelId === v('channelId') ? old.warningMessageId || '' : '', ignoredRoleIds: rolesOf(card, 'hp' + card.dataset.hp) };
+    });
+  }
+
+  $('pn-hp-add').addEventListener('click', () => {
+    md.setup.settings.honeypots = collectHoneypots();
+    md.setup.settings.honeypots.push({ channelId: '', action: 'softban', deleteDays: 1, minutes: 60, warning: '⚠️ **Don\'t write in this channel.** It\'s a trap for spam bots: anyone who posts here is removed from the server automatically.', warningMessageId: '', ignoredRoleIds: [] });
+    renderHoneypots();
+  });
+  $('pn-hp-create').addEventListener('click', async () => {
+    const out = $('pn-hp-create-msg');
+    if (Dirty.any()) { out.className = 'np-form-msg error'; out.textContent = 'Save or cancel your changes first.'; return; }
+    try {
+      await api('api/mod/honeypots/create', { name: $('pn-hp-name').value.trim() });
+      out.className = 'np-form-msg ok';
+      out.textContent = 'Made, saved and the warning is pinned. Drag the channel where spam bots look first (the top).';
+      loadModSetup();
+    } catch (err) {
+      out.className = 'np-form-msg error';
+      out.textContent = err.message;
+    }
+  });
+  $('pn-hp-list').addEventListener('click', async (e) => {
+    const card = e.target.closest('[data-hp]');
+    if (!card) return;
+    if (e.target.closest('[data-hp-del]')) {
+      md.setup.settings.honeypots = collectHoneypots();
+      md.setup.settings.honeypots.splice(+card.dataset.hp, 1);
+      renderHoneypots();
+    }
+    if (e.target.closest('[data-hp-warn]')) {
+      const out = card.querySelector('[data-hp-msg]');
+      if (Dirty.any()) { out.className = 'np-form-msg error'; out.textContent = 'Save first.'; return; }
+      try {
+        await api('api/mod/honeypots/warning', { channelId: card.querySelector('[data-h="channelId"]').value });
+        out.className = 'np-form-msg ok';
+        out.textContent = 'Posted and pinned.';
+        loadModSetup();
+      } catch (err) {
+        out.className = 'np-form-msg error';
+        out.textContent = err.message;
+      }
+    }
+  });
+
+  function renderModSetup() {
+    const d = md.setup;
+    const s = d.settings;
+    const g = d.guild;
+    const f = $('pn-ms-form');
+    const probs = d.problems || [];
+    $('pn-ms-problems').hidden = !probs.length;
+    $('pn-ms-problems').innerHTML = probs.map((p) => `<div>⚠️ ${esc(p)}</div>`).join('') + (probs.length && d.inviteUrl ? `<div><a href="${esc(d.inviteUrl)}" target="_blank" rel="noopener">Invite the bot again with all permissions</a></div>` : '');
+    f.enabled.checked = !!s.enabled;
+    f.dmMembers.checked = !!s.dmMembers;
+    for (const k of ['warnDm', 'timeoutDm', 'kickDm', 'banDm']) f[k].value = s[k] || '';
+    f.logRetentionDays.value = s.logRetentionDays;
+    $('pn-ms-roles').innerHTML = roleBox('modroles', s.modRoleIds, g.roles);
+    $('pn-ms-cases-ch').innerHTML = chanSelect('name="casesChannelId"', s.casesChannelId, g.channels, 'Nowhere');
+    $('pn-ms-messages-ch').innerHTML = chanSelect('name="messagesChannelId"', s.messagesChannelId, g.channels, 'Nowhere');
+    $('pn-ms-members-ch').innerHTML = chanSelect('name="membersChannelId"', s.membersChannelId, g.channels, 'Nowhere');
+    renderEscalation();
+  }
+
+  function renderEscalation() {
+    const list = md.setup.settings.escalation;
+    $('pn-ms-esc').innerHTML = list.map((r, i) => `<div class="pn-ms-esc" data-esc="${i}">
+      <input type="number" data-e="warnings" min="1" max="50" value="${r.warnings}"> warnings within <input type="number" data-e="days" min="1" max="3650" value="${r.days}"> days →
+      <select data-e="action">${ACTION_OPTS(r.action, [['timeout', 'timeout'], ['kick', 'kick'], ['ban', 'ban']])}</select>
+      <input type="number" data-e="minutes" min="1" max="40320" value="${r.minutes}" title="Timeout minutes"> min
+      <button type="button" class="np-btn small" data-esc-del><i class="bi bi-x-lg"></i></button></div>`).join('') || '<p class="pn-hint">No steps: warnings stay warnings.</p>';
+  }
+  const collectEscalation = () => [...document.querySelectorAll('#pn-ms-esc [data-esc]')].map((row) => ({
+    warnings: +row.querySelector('[data-e="warnings"]').value || 3, days: +row.querySelector('[data-e="days"]').value || 30,
+    action: row.querySelector('[data-e="action"]').value, minutes: +row.querySelector('[data-e="minutes"]').value || 60,
+  }));
+  $('pn-ms-esc-add').addEventListener('click', () => {
+    md.setup.settings.escalation = collectEscalation();
+    md.setup.settings.escalation.push({ warnings: 3, days: 30, action: 'timeout', minutes: 60 });
+    renderEscalation();
+  });
+  $('pn-ms-esc').addEventListener('click', (e) => {
+    if (!e.target.closest('[data-esc-del]')) return;
+    md.setup.settings.escalation = collectEscalation();
+    md.setup.settings.escalation.splice(+e.target.closest('[data-esc]').dataset.esc, 1);
+    renderEscalation();
+  });
+
+  /** The whole settings object from what the three pages show (each page saves all of it). */
+  function modSettingsBody() {
+    const f = $('pn-ms-form');
+    const s = md.setup.settings;
+    return {
+      ...s,
+      enabled: f.enabled.checked, dmMembers: f.dmMembers.checked, warnDm: f.warnDm.value, timeoutDm: f.timeoutDm.value, kickDm: f.kickDm.value, banDm: f.banDm.value,
+      logRetentionDays: +f.logRetentionDays.value || 90, modRoleIds: rolesOf(f, 'modroles'),
+      casesChannelId: f.casesChannelId.value, messagesChannelId: f.messagesChannelId.value, membersChannelId: f.membersChannelId.value,
+      escalation: collectEscalation(), honeypots: collectHoneypots(), automod: collectAutomod(),
+    };
+  }
+  const MOD_SAVES = [['automod', 'pn-am-save', 'pn-am-msg'], ['honeypots', 'pn-hp-save', 'pn-hp-msg'], ['modsetup', 'pn-ms-save', 'pn-ms-msg']];
+  MOD_SAVES.forEach(([, btn, msg]) => $(btn).addEventListener('click', async () => {
+    try {
+      await api('api/mod/setup', modSettingsBody());
+      formMsg(msg, 'Saved.', true);
+      setTimeout(loadModSetup, 1500);
+    } catch (err) {
+      formMsg(msg, err.message, false);
+    }
+  }));
+  $('pn-ms-form').addEventListener('submit', (e) => e.preventDefault());
+
   // ── Start ──────────────────────────────────────────────────────────────
 
   Dirty.track('settings', $('pn-settings'), { reload: loadSettings });
@@ -9509,6 +10366,9 @@
   Dirty.track('borders', $('pn-borders-save').closest('section'), { saveButtons: [$('pn-borders-save')], reload: renderBorders });
   Dirty.track('wilds', $('pn-wilds-form'), { reload: loadWorld });
   Dirty.track('discord', $('pn-discord-form'), { reload: loadDiscord });
+  Dirty.track('supporttags', tabPanel('tags'), { saveButtons: [$('pn-tg-save')], reload: loadTags });
+  Dirty.track('supportsetup', tabPanel('supportsetup'), { saveButtons: [$('pn-ss2-save')], reload: loadSupportSetup });
+  MOD_SAVES.forEach(([t, b]) => Dirty.track(t, tabPanel(t), { saveButtons: [$(b)], reload: loadModSetup }));
   Dirty.track('map', $('pn-map-form'), { reload: loadMap });
   Dirty.track('maintenance', $('pn-mt-form'), { reload: loadMaintenance, extra: () => [...mtStaff].sort() });
   Dirty.track('info', $('pn-info-form'), { reload: loadInfo, extra: () => (infoData ? [...infoData.settings.configs].sort() : []) });

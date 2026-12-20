@@ -6,5 +6,7 @@
 !docs/BOSSES.md
 !docs/DUNGEONS.md
 !docs/ROGUE.md
+!docs/SUPPORT.md
+!docs/MODERATION.md
 panel/build
 panel/.gradle

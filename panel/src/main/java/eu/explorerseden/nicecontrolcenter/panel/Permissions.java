@@ -34,6 +34,12 @@ public final class Permissions {
 	public static final String CLAIMS_MANAGE = "claims.manage";
 	public static final String USERS_ADMIN = "users.admin";
 	public static final String AUDIT_VIEW = "audit.view";
+	public static final String SUPPORT_VIEW = "support.view";
+	public static final String SUPPORT_REPLY = "support.reply";
+	public static final String SUPPORT_MANAGE = "support.manage";
+	public static final String MOD_VIEW = "mod.view";
+	public static final String MOD_ACT = "mod.act";
+	public static final String MOD_MANAGE = "mod.manage";
 
 	public static final List<Permission> CATALOG = List.of(
 			new Permission(SERVER_VIEW, "Server", "See the server state"),
@@ -60,7 +66,13 @@ public final class Permissions {
 			new Permission(CLAIMS_VIEW, "Claims", "See land claims and players' claim blocks"),
 			new Permission(CLAIMS_MANAGE, "Claims", "Change claims, claim blocks and the claim settings; import GOML claims"),
 			new Permission(USERS_ADMIN, "Accounts", "Manage users and roles"),
-			new Permission(AUDIT_VIEW, "Accounts", "Read the audit log"));
+			new Permission(AUDIT_VIEW, "Accounts", "Read the audit log"),
+			new Permission(SUPPORT_VIEW, "Support", "Read Discord tickets and the ticket archive, search it, download transcripts"),
+			new Permission(SUPPORT_REPLY, "Support", "Answer tickets from the panel; claim, close and reopen them"),
+			new Permission(SUPPORT_MANAGE, "Support", "Set up tickets: categories, questions, the ticket message, tags, the import from discord-tickets"),
+			new Permission(MOD_VIEW, "Moderation", "See Discord moderation cases, members and the server log"),
+			new Permission(MOD_ACT, "Moderation", "Warn, time out, kick, ban and unban Discord members from the panel"),
+			new Permission(MOD_MANAGE, "Moderation", "Set up auto-moderation, honeypot channels, log channels and messages"));
 
 	private Permissions() {
 	}

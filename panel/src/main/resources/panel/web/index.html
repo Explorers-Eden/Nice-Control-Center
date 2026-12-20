@@ -1979,8 +1979,8 @@
 						<summary>Setting up the bot (once)</summary>
 						<ol>
 							<li>On <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">discord.com/developers</a>: <b>New Application</b> → <b>Bot</b> → <b>Reset Token</b> and copy the token (or set it as <code>DISCORD_TOKEN</code> in the container).</li>
-							<li>On the same page, switch on <b>Message Content Intent</b>.</li>
-							<li><b>OAuth2</b> → <b>URL Generator</b>: scope <code>bot</code>; permissions <i>View Channels</i>, <i>Send Messages</i>, <i>Read Message History</i>, <i>Manage Webhooks</i>, <i>Manage Messages</i> (to remove codes posted in the link channel), <i>Manage Roles</i> (for roles of linked players), <i>Manage Channels</i> (for the channel topic), <i>Create Invite</i> (for the invite on the join screen). Open the link and add the bot to your server.</li>
+							<li>On the same page, switch on <b>Message Content Intent</b>, and <b>Server Members Intent</b> for Admin → Moderation.</li>
+							<li><b>OAuth2</b> → <b>URL Generator</b>: scope <code>bot</code>; permissions <i>View Channels</i>, <i>Send Messages</i>, <i>Read Message History</i>, <i>Manage Webhooks</i>, <i>Manage Messages</i> (to remove codes posted in the link channel), <i>Manage Roles</i> (for roles of linked players), <i>Manage Channels</i> (for the channel topic), <i>Create Invite</i> (for the invite on the join screen). Open the link and add the bot to your server. For Admin → Support and Moderation it also needs <i>Kick</i>, <i>Ban</i> and <i>Timeout Members</i>, <i>Attach Files</i>, <i>Embed Links</i>, <i>View Audit Log</i> and the <code>applications.commands</code> scope: the Support and Moderation setup pages link an invite with all of them.</li>
 							<li>In Discord: <b>Settings</b> → <b>Advanced</b> → <b>Developer Mode</b>. Right-click your server → <b>Copy Server ID</b>, right-click a channel → <b>Copy Channel ID</b>.</li>
 						</ol>
 					</details>
@@ -2050,6 +2050,241 @@
 						<tbody id="pn-link-rows"></tbody>
 					</table></div>
 				</section>
+			</div>
+
+			<div class="np-tab-panel" data-tab="tickets" hidden>
+				<p class="pn-notice-line" id="pn-tk-off" hidden>Tickets are switched off: members can't open new ones. The archive can still be read here; switch them on under Setup.</p>
+				<div class="pn-tk">
+					<section class="np-card pn-tk-side">
+						<div class="pn-tk-filters" id="pn-tk-filters">
+							<input type="search" class="np-console-search" id="pn-tk-search" placeholder="Search everything said, names, answers, #number" aria-label="Search tickets">
+							<div class="pn-tk-filter-row">
+								<select id="pn-tk-status" aria-label="Status"><option value="open">Open</option><option value="closed">Closed</option><option value="all">All</option></select>
+								<select id="pn-tk-category" aria-label="Category"><option value="">All categories</option></select>
+								<input type="text" id="pn-tk-claimed" placeholder="Claimed by" aria-label="Claimed by">
+							</div>
+						</div>
+						<div class="pn-tk-list" id="pn-tk-list"></div>
+					</section>
+					<section class="np-card pn-tk-view" id="pn-tk-view"><p class="pn-hint pn-tk-empty">Pick a ticket on the left.</p></section>
+				</div>
+			</div>
+
+			<div class="np-tab-panel" data-tab="tags" hidden>
+				<section class="np-card">
+					<h3 class="np-card-title"><i class="bi bi-tags"></i> Tags</h3>
+					<p class="np-card-intro">Saved answers. Anyone can post one with <code>/tag name</code> (members who aren't staff see it just for themselves); in a ticket, staff can insert one from the panel. A tag with a pattern can also answer on its own when a message matches.</p>
+					<div class="np-form-actions"><button type="button" class="np-btn" id="pn-tg-add"><i class="bi bi-plus-lg"></i> New tag</button></div>
+				</section>
+				<div id="pn-tg-list" class="pn-stack"></div>
+				<div class="pn-sticky-save">
+					<button type="button" class="np-btn primary" id="pn-tg-save"><i class="bi bi-check2"></i> Save</button>
+					<span class="np-form-msg" id="pn-tg-msg"></span>
+				</div>
+			</div>
+
+			<div class="np-tab-panel" data-tab="supportsetup" hidden>
+				<form id="pn-ss2-form" autocomplete="off" class="pn-stack">
+				<div class="pn-notice-line" id="pn-ss2-problems" hidden></div>
+				<section class="np-card">
+					<h3 class="np-card-title"><i class="bi bi-life-preserver"></i> Tickets</h3>
+					<p class="np-card-intro">Members pick what their question is about, answer the category's questions, and a private channel opens for them and the staff. Everything said is kept here, also after the ticket closed. Runs on the bot from the Discord page.</p>
+					<div class="np-form-grid">
+						<label class="np-form-row"><b>Tickets on</b><span class="np-switch"><input type="checkbox" name="enabled"><span></span></span></label>
+						<label class="np-form-row"><span>Open tickets per member<span class="pn-comment">0 = no limit</span></span><input type="number" name="maxOpenPerUser" min="0" max="20"></label>
+						<label class="np-form-row"><span>Log channel<span class="pn-comment">A line for every ticket opened and closed</span></span><span id="pn-ss2-logchannel"></span></label>
+						<label class="np-form-row"><span>Ping the staff when a ticket opens</span><span class="np-switch"><input type="checkbox" name="pingStaff"><span></span></span></label>
+					</div>
+					<div class="pn-field">Staff roles <small class="pn-hint">see and handle every ticket; categories can add their own. Server admins always can.</small><div id="pn-ss2-staff"></div></div>
+				</section>
+				<section class="np-card">
+					<h3 class="np-card-title"><i class="bi bi-hourglass-split"></i> Closing</h3>
+					<div class="np-form-grid">
+						<label class="np-form-row"><span>Close quiet tickets after days<span class="pn-comment">0 = never. Nobody wrote for this long: a warning first, then it closes.</span></span><input type="number" name="autoCloseDays" min="0" max="365"></label>
+						<label class="np-form-row"><span>Warning before closing, hours</span><input type="number" name="autoCloseWarnHours" min="1" max="336"></label>
+						<label class="np-form-row"><span>Send the member the conversation when it closes<span class="pn-comment">As a file in a direct message</span></span><span class="np-switch"><input type="checkbox" name="transcriptDm"><span></span></span></label>
+					</div>
+					<label class="pn-field">Warning <small class="pn-hint"><code>{hours}</code></small><input type="text" name="autoCloseWarning" maxlength="500"></label>
+					<label class="pn-field">Message with the conversation <small class="pn-hint"><code>{number}</code>, <code>{category}</code>, <code>{server}</code>, <code>{reason}</code></small><input type="text" name="closedDm" maxlength="1000"></label>
+				</section>
+				<section class="np-card">
+					<h3 class="np-card-title"><i class="bi bi-folder2"></i> Categories</h3>
+					<p class="np-card-intro">What members can open a ticket about, e.g. one per pack. With one category the message has a button; with more, a menu.</p>
+				</section>
+				<div id="pn-ss2-cats" class="pn-stack"></div>
+				<div class="np-form-actions"><button type="button" class="np-btn" id="pn-ss2-cat-add"><i class="bi bi-plus-lg"></i> Category</button></div>
+				<section class="np-card">
+					<h3 class="np-card-title"><i class="bi bi-megaphone"></i> Ticket message</h3>
+					<p class="np-card-intro">The message members open tickets from. Save, then post it; posting again updates the same message.</p>
+					<div class="np-form-grid">
+						<label class="np-form-row">Channel<span id="pn-ss2-panelchannel"></span></label>
+						<label class="np-form-row">Button / menu text<input type="text" name="panelButton" maxlength="80"></label>
+						<label class="np-form-row">Colour<input type="color" name="panelColor"></label>
+					</div>
+					<label class="pn-field">Title<input type="text" name="panelTitle" maxlength="256"></label>
+					<label class="pn-field">Text <small class="pn-hint">Discord markdown</small><textarea name="panelText" rows="3" maxlength="4000"></textarea></label>
+					<div class="np-form-actions" data-dirty-ignore><button type="button" class="np-btn" id="pn-ss2-post"><i class="bi bi-send"></i> Post / update the message</button><span class="pn-hint" id="pn-ss2-posted"></span><span class="np-form-msg" id="pn-ss2-post-msg"></span></div>
+				</section>
+				<div class="pn-sticky-save">
+					<button type="button" class="np-btn primary" id="pn-ss2-save"><i class="bi bi-check2"></i> Save</button>
+					<span class="np-form-msg" id="pn-ss2-msg"></span>
+				</div>
+				</form>
+				<section class="np-card" data-dirty-ignore>
+					<h3 class="np-card-title"><i class="bi bi-box-arrow-in-down"></i> Import from discord-tickets</h3>
+					<p class="np-card-intro">Brings over the old bot's tickets with every archived message, its categories (with their questions) and its tags. Safe to run again: what's here already is skipped. Imported tickets are closed; open ones are marked "still open when imported". Best order: close the open tickets in discord-tickets, import, switch tickets on here, post the ticket message, then remove the old bot.</p>
+					<form id="pn-ss2-import" autocomplete="off" class="np-form-grid">
+						<label class="np-form-row"><span>Database address<span class="pn-comment">discord-tickets' <code>DB_CONNECTION_URL</code>, e.g. <code>mysql://user:pass@host:3306/tickets</code> or <code>postgresql://…</code>; or a jdbc: URL</span></span><input type="text" name="url" spellcheck="false"></label>
+						<label class="np-form-row">…or its SQLite file<input type="file" name="file" accept=".db,.sqlite,.sqlite3"></label>
+						<label class="np-form-row"><span>Database user<span class="pn-comment">Only if not in the address</span></span><input type="text" name="user" autocomplete="off"></label>
+						<label class="np-form-row">Database password<input type="password" name="password" autocomplete="new-password"></label>
+						<label class="np-form-row"><span>ENCRYPTION_KEY<span class="pn-comment">From discord-tickets' .env; it keeps names and messages encrypted</span></span><input type="password" name="key" autocomplete="off"></label>
+						<div class="np-form-actions"><button type="submit" class="np-btn primary"><i class="bi bi-box-arrow-in-down"></i> Import</button><span class="np-form-msg" id="pn-ss2-import-msg"></span></div>
+					</form>
+				</section>
+			</div>
+
+			<div class="np-tab-panel" data-tab="modcases" hidden>
+				<section class="np-card">
+					<h3 class="np-card-title"><i class="bi bi-person-exclamation"></i> Member</h3>
+					<input type="search" class="np-console-search" id="pn-mc-find" placeholder="Name or Discord user ID" aria-label="Find a member">
+					<div class="pn-mc-found-list" id="pn-mc-found"></div>
+					<div id="pn-mc-member" hidden>
+						<div id="pn-mc-member-info"></div>
+						<form id="pn-mc-act" class="pn-mc-act" autocomplete="off">
+							<input type="text" name="reason" maxlength="500" placeholder="Reason (the member sees it)">
+							<input type="text" name="duration" placeholder="Duration: 10m, 2h, 1d" title="Timeouts need one; for bans it makes them temporary">
+							<select name="deleteDays" title="Delete their messages of the last days (bans)"><option value="0">Keep messages</option><option value="1">Delete 1 day</option><option value="7">Delete 7 days</option></select>
+							<label class="np-check" id="pn-mc-also-game" hidden><input type="checkbox" name="alsoGame"> Ban in Minecraft too</label>
+							<div class="pn-mc-buttons">
+								<button type="submit" class="np-btn small" data-action="warn">Warn</button>
+								<button type="submit" class="np-btn small" data-action="timeout">Timeout</button>
+								<button type="submit" class="np-btn small" data-action="untimeout">End timeout</button>
+								<button type="submit" class="np-btn small danger" data-action="kick">Kick</button>
+								<button type="submit" class="np-btn small danger" data-action="softban">Softban</button>
+								<button type="submit" class="np-btn small danger" data-action="ban">Ban</button>
+								<button type="submit" class="np-btn small" data-action="unban">Unban</button>
+							</div>
+							<span class="np-form-msg" id="pn-mc-act-msg"></span>
+						</form>
+						<div class="np-table-wrap"><table class="np-table pn-mc-table">
+							<thead><tr><th>Case</th><th>When</th><th>What</th><th>Member</th><th>Reason</th><th>By</th></tr></thead>
+							<tbody id="pn-mc-member-rows"></tbody>
+						</table></div>
+					</div>
+				</section>
+				<section class="np-card">
+					<h3 class="np-card-title"><i class="bi bi-journal-check"></i> Cases</h3>
+					<p class="np-card-intro">Every warning, timeout, kick and ban: from slash commands, the panel, auto-mod, honeypots, and ones done in Discord itself.</p>
+					<div class="np-filters" id="pn-mc-filters">
+						<input type="search" class="np-console-search" id="pn-mc-search" placeholder="Search names, reasons, #case" aria-label="Search cases">
+						<select id="pn-mc-type" aria-label="Type"><option value="">Every kind</option><option value="warn">Warnings</option><option value="timeout">Timeouts</option><option value="kick">Kicks</option><option value="ban">Bans</option><option value="softban">Softbans</option><option value="unban">Unbans</option></select>
+						<select id="pn-mc-source" aria-label="Source"><option value="">From anywhere</option><option value="manual">Slash commands</option><option value="panel">Panel</option><option value="automod">Auto-mod</option><option value="honeypot">Honeypot</option><option value="escalation">Escalation</option><option value="discord">Discord itself</option><option value="timer">Timer</option></select>
+					</div>
+					<div class="np-table-wrap"><table class="np-table pn-mc-table">
+						<thead><tr><th>Case</th><th>When</th><th>What</th><th>Member</th><th>Reason</th><th>By</th></tr></thead>
+						<tbody id="pn-mc-rows"></tbody>
+					</table></div>
+				</section>
+				<section class="np-card" id="pn-mc-purge-card">
+					<h3 class="np-card-title"><i class="bi bi-trash3"></i> Purge</h3>
+					<p class="np-card-intro">Delete recent messages in a channel, like <code>/purge</code>. Messages older than two weeks go one by one (at most 20).</p>
+					<form id="pn-mc-purge" class="pn-mc-act" autocomplete="off">
+						<span id="pn-mc-purge-ch"></span>
+						<input type="number" name="count" min="1" max="100" value="20" title="How many">
+						<input type="text" name="userId" placeholder="Only from user ID (optional)">
+						<input type="text" name="contains" placeholder="Only containing (optional)">
+						<button type="submit" class="np-btn small danger"><i class="bi bi-trash3"></i> Delete</button>
+						<span class="np-form-msg" id="pn-mc-purge-msg"></span>
+					</form>
+				</section>
+			</div>
+
+			<section class="np-card np-tab-panel" data-tab="modlogs" hidden>
+				<h3 class="np-card-title"><i class="bi bi-list-columns-reverse"></i> Server logs</h3>
+				<p class="np-card-intro">Deleted and edited messages (with their text, for messages from the last 24 hours), joins and leaves, bans, kicks, timeouts, nicknames, roles, auto-mod and honeypot hits. Kept as long as set under Setup.</p>
+				<div class="np-filters" id="pn-ml-filters">
+					<input type="search" class="np-console-search" id="pn-ml-search" placeholder="Search names and text" aria-label="Search the logs">
+					<select id="pn-ml-type" aria-label="Kind"></select>
+				</div>
+				<div class="np-table-wrap"><table class="np-table pn-ml-table">
+					<thead><tr><th>When</th><th>What</th><th>Who</th><th>Details</th></tr></thead>
+					<tbody id="pn-ml-rows"></tbody>
+				</table></div>
+			</section>
+
+			<div class="np-tab-panel" data-tab="automod" hidden id="pn-am-page">
+				<section class="np-card">
+					<h3 class="np-card-title"><i class="bi bi-robot"></i> Auto-moderation</h3>
+					<p class="np-card-intro">Rules the bot applies to every message. Moderators (the roles under Setup, and anyone who may kick, ban or time out) and bots are never hit. Hits show in the cases channel and the logs. Moderation must be on (Setup).</p>
+					<details class="pn-advanced"><summary>Roles it ignores</summary><div id="pn-am-ignored-roles"></div></details>
+					<details class="pn-advanced"><summary>Channels it ignores</summary><div id="pn-am-ignored-channels"></div></details>
+				</section>
+				<div id="pn-am-rules" class="pn-stack"></div>
+				<div class="pn-sticky-save">
+					<button type="button" class="np-btn primary" id="pn-am-save"><i class="bi bi-check2"></i> Save</button>
+					<span class="np-form-msg" id="pn-am-msg"></span>
+				</div>
+			</div>
+
+			<div class="np-tab-panel" data-tab="honeypots" hidden>
+				<section class="np-card">
+					<h3 class="np-card-title"><i class="bi bi-bug"></i> Honeypot channels</h3>
+					<p class="np-card-intro">A channel no real member writes in: spam bots post everywhere, so whoever posts there is removed automatically (softban: banned and unbanned at once, which deletes their recent messages everywhere). Put it near the top, where bots look first.</p>
+					<div class="pn-mc-act" data-dirty-ignore>
+						<input type="text" id="pn-hp-name" placeholder="do-not-post" maxlength="90">
+						<button type="button" class="np-btn" id="pn-hp-create"><i class="bi bi-plus-lg"></i> Make a honeypot channel</button>
+						<span class="np-form-msg" id="pn-hp-create-msg"></span>
+					</div>
+					<div class="np-form-actions"><button type="button" class="np-btn small" id="pn-hp-add"><i class="bi bi-plus-lg"></i> Use an existing channel</button></div>
+				</section>
+				<div id="pn-hp-list" class="pn-stack"></div>
+				<div class="pn-sticky-save">
+					<button type="button" class="np-btn primary" id="pn-hp-save"><i class="bi bi-check2"></i> Save</button>
+					<span class="np-form-msg" id="pn-hp-msg"></span>
+				</div>
+			</div>
+
+			<div class="np-tab-panel" data-tab="modsetup" hidden>
+				<form id="pn-ms-form" autocomplete="off" class="pn-stack">
+				<div class="pn-notice-line" id="pn-ms-problems" hidden></div>
+				<section class="np-card">
+					<h3 class="np-card-title"><i class="bi bi-shield-check"></i> Moderation</h3>
+					<p class="np-card-intro">Slash commands for moderators (<code>/warn</code>, <code>/timeout</code>, <code>/kick</code>, <code>/ban</code>, <code>/softban</code>, <code>/unban</code>, <code>/cases</code>, <code>/case</code>, <code>/purge</code>, <code>/slowmode</code>, <code>/lock</code>, <code>/unlock</code>), cases, honeypots, auto-mod and server logs. Discord shows each command only to members with the matching permission; Server Settings → Integrations changes who.</p>
+					<div class="np-form-grid">
+						<label class="np-form-row"><b>Moderation on</b><span class="np-switch"><input type="checkbox" name="enabled"><span></span></span></label>
+						<label class="np-form-row"><span>Keep logs for days</span><input type="number" name="logRetentionDays" min="1" max="3650"></label>
+					</div>
+					<div class="pn-field">Moderator roles <small class="pn-hint">never hit by honeypots or auto-mod, and may use the commands</small><div id="pn-ms-roles"></div></div>
+				</section>
+				<section class="np-card">
+					<h3 class="np-card-title"><i class="bi bi-hash"></i> Log channels</h3>
+					<div class="np-form-grid">
+						<label class="np-form-row"><span>Cases<span class="pn-comment">Mod actions, auto-mod and honeypot hits, purges</span></span><span id="pn-ms-cases-ch"></span></label>
+						<label class="np-form-row"><span>Messages<span class="pn-comment">Deleted and edited messages</span></span><span id="pn-ms-messages-ch"></span></label>
+						<label class="np-form-row"><span>Members<span class="pn-comment">Joins, leaves, nicknames, roles, bans done in Discord</span></span><span id="pn-ms-members-ch"></span></label>
+					</div>
+				</section>
+				<section class="np-card">
+					<h3 class="np-card-title"><i class="bi bi-envelope"></i> Messages to members</h3>
+					<div class="np-form-grid"><label class="np-form-row">Tell members why (direct message)<span class="np-switch"><input type="checkbox" name="dmMembers"><span></span></span></label></div>
+					<p class="pn-hint"><code>{server}</code>, <code>{reason}</code>, <code>{duration}</code></p>
+					<label class="pn-field">Warning<input type="text" name="warnDm" maxlength="1000"></label>
+					<label class="pn-field">Timeout<input type="text" name="timeoutDm" maxlength="1000"></label>
+					<label class="pn-field">Kick<input type="text" name="kickDm" maxlength="1000"></label>
+					<label class="pn-field">Ban<input type="text" name="banDm" maxlength="1000"></label>
+				</section>
+				<section class="np-card">
+					<h3 class="np-card-title"><i class="bi bi-graph-up-arrow"></i> Escalation</h3>
+					<p class="np-card-intro">What happens on its own when warnings add up (counted when the warning that reaches the number is given).</p>
+					<div id="pn-ms-esc"></div>
+					<div class="np-form-actions"><button type="button" class="np-btn small" id="pn-ms-esc-add"><i class="bi bi-plus-lg"></i> Step</button></div>
+				</section>
+				<div class="pn-sticky-save">
+					<button type="button" class="np-btn primary" id="pn-ms-save"><i class="bi bi-check2"></i> Save</button>
+					<span class="np-form-msg" id="pn-ms-msg"></span>
+				</div>
+				</form>
 			</div>
 
 			<div class="np-tab-panel" data-tab="users" hidden>

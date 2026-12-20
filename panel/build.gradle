@@ -70,6 +70,9 @@ dependencies {
 		exclude module: "tink"
 	}
 	implementation "org.yaml:snakeyaml:${project.snakeyaml_version}"
+	// Importing the discord-tickets archive (MySQL/MariaDB or SQLite; Postgres uses the driver above).
+	implementation "org.mariadb.jdbc:mariadb-java-client:${project.mariadb_version}"
+	implementation "org.xerial:sqlite-jdbc:${project.sqlite_version}"
 }
 
 processResources {
@@ -80,9 +83,9 @@ processResources {
 		expand "version": version
 	}
 
-	// The boss, dungeon and rogue guides shown in the panel are the ones in the repo's docs.
+	// The boss, dungeon, rogue, support and moderation guides shown in the panel are the ones in the repo's docs.
 	from(rootProject.file("../docs")) {
-		include "BOSSES.md", "DUNGEONS.md", "ROGUE.md"
+		include "BOSSES.md", "DUNGEONS.md", "ROGUE.md", "SUPPORT.md", "MODERATION.md"
 		rename { it.toLowerCase() }
 		into "panel/web/guides"
 	}
@@ -115,6 +118,10 @@ shadowJar {
 	mergeServiceFiles()
 	// Signatures of signed jars (BouncyCastle) don't match inside the fat jar and would stop it from loading.
 	exclude "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "META-INF/*.EC"
+	// sqlite-jdbc (discord-tickets import) loads its native library; without this Java warns at every import.
+	manifest {
+		attributes "Enable-Native-Access": "ALL-UNNAMED"
+	}
 }
 
 // The fat jar is the one that ships; the plain jar gets its own name so the two don't overwrite each other

@@ -68,6 +68,10 @@ public final class Panel {
 		discord.useDashboard(dashboard);
 		dashboard.useDiscord(discord);
 		discord.useDb(db);
+		// Tickets, tags and moderation run on the same bot; they hook in before it connects.
+		Support support = new Support(dataDir, db, discord, audit);
+		Moderation moderation = new Moderation(dataDir, db, discord, server);
+		moderation.skipChannels(support::isTicketChannel);
 		discord.start();
 		ZoneId zone = zone();
 		Backups backups = new Backups(serverDir, Path.of(env("BACKUP_DIR", "/data/backups")), dataDir.resolve("backups.json"), server, zone);
@@ -368,6 +372,8 @@ public final class Panel {
 			new NpcRoutes(serverDir, audit, icons).register(routes);
 			new SlotRoutes(serverDir, audit, icons).register(routes);
 			new DiscordRoutes(discord, dashboard.secret(), audit).register(routes);
+			new SupportRoutes(support, discord, db, audit, jobs, dataDir).register(routes);
+			new ModerationRoutes(moderation, discord, audit).register(routes);
 			mapRoutes.register(routes);
 			new WorldRoutes(trimmer, jobs).register(routes);
 			new PlayerLists(serverDir, server, audit).register(routes);

@@ -183,6 +183,14 @@ public final class Discord implements Notifier {
 	/** discordId → (member?, checked at) */
 	private final Map<String, long[]> memberCache = new ConcurrentHashMap<>();
 	private volatile JDA jda;
+	/** Support and Moderation listen on the same bot. */
+	private final List<Object> extraListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+	/** Each part's slash commands; Discord replaces a server's whole list at once, so they're sent together. */
+	private final List<java.util.function.Supplier<List<net.dv8tion.jda.api.interactions.commands.build.CommandData>>> commandSources = new java.util.concurrent.CopyOnWriteArrayList<>();
+	/** Run once the bot is connected (and after every reconnect). */
+	private final List<java.util.function.Consumer<JDA>> onReady = new java.util.concurrent.CopyOnWriteArrayList<>();
+	/** False once Discord refused the Server Members Intent (not switched on in the developer portal): it then connects without it. */
+	private volatile boolean membersIntent = true;
 	private volatile String status = "Off";
 	private volatile String webhookUrl;
 	/** When the webhook couldn't be set up (no permission): plain messages until then, instead of asking on every line. */
@@ -575,9 +583,15 @@ public final class Discord implements Notifier {
 		}
 		status = "Connecting…";
 		try {
-			jda = JDABuilder.createLight(token(), EnumSet.of(GatewayIntent.GUILD_MESSAGES, GatewayIntent.DIRECT_MESSAGES, GatewayIntent.MESSAGE_CONTENT))
+			EnumSet<GatewayIntent> intents = EnumSet.of(GatewayIntent.GUILD_MESSAGES, GatewayIntent.DIRECT_MESSAGES, GatewayIntent.MESSAGE_CONTENT,
+					GatewayIntent.GUILD_MODERATION);
+			if (membersIntent) intents.add(GatewayIntent.GUILD_MEMBERS);
+			List<Object> listeners = new ArrayList<>();
+			listeners.add(new Listener());
+			listeners.addAll(extraListeners);
+			jda = JDABuilder.createLight(token(), intents)
 					.setMemberCachePolicy(MemberCachePolicy.NONE)
-					.addEventListeners(new Listener())
+					.addEventListeners(listeners.toArray())
 					.build();
 			JDA bot = jda;
 			Thread.ofVirtual().start(() -> {
@@ -587,14 +601,79 @@ public final class Discord implements Notifier {
 					lastPresence = "";
 					makeInvite();
 					watch();
+					refreshCommands();
+					for (java.util.function.Consumer<JDA> r : onReady) {
+						try {
+							r.accept(bot);
+						} catch (RuntimeException e) {
+							System.err.println("Discord: " + e.getMessage());
+						}
+					}
 				} catch (Exception e) {
-					status = "Couldn't connect: " + e.getMessage();
+					String why = String.valueOf(e.getMessage());
+					if (membersIntent && why.toLowerCase(Locale.ROOT).contains("intent")) {
+						// "Server Members Intent" is off in the developer portal: connect without it (no member logs, no member search).
+						membersIntent = false;
+						System.err.println("Discord: the Server Members Intent isn't switched on in the developer portal; connecting without it");
+						connect();
+						return;
+					}
+					status = "Couldn't connect: " + why;
 				}
 			});
 		} catch (RuntimeException e) {
 			status = "Couldn't connect: " + e.getMessage();
 			jda = null;
 		}
+	}
+
+	/** The connected bot, or null. */
+	JDA jda() {
+		JDA bot = jda;
+		return bot != null && bot.getStatus() == JDA.Status.CONNECTED ? bot : null;
+	}
+
+	/** The Discord server set on the Discord page, or null while the bot isn't on it. */
+	Guild guild() {
+		JDA bot = jda();
+		return bot == null || settings.guildId.isBlank() ? null : bot.getGuildById(settings.guildId);
+	}
+
+	/** The bridge's chat channel (auto tags and auto-moderation stay out of it where they'd answer game chat). */
+	String chatChannelId() {
+		return settings.channelId;
+	}
+
+	boolean membersIntent() {
+		return membersIntent;
+	}
+
+	/** Another part listening on the bot; takes effect at the next (re)connect, so call it before start(). */
+	void addListener(Object listener) {
+		extraListeners.add(listener);
+	}
+
+	void addCommands(java.util.function.Supplier<List<net.dv8tion.jda.api.interactions.commands.build.CommandData>> source) {
+		commandSources.add(source);
+	}
+
+	void onReady(java.util.function.Consumer<JDA> action) {
+		onReady.add(action);
+	}
+
+	/** Sends every part's slash commands to the Discord server (they change with categories and tags). */
+	void refreshCommands() {
+		Guild guild = guild();
+		if (guild == null) return;
+		List<net.dv8tion.jda.api.interactions.commands.build.CommandData> all = new ArrayList<>();
+		for (var source : commandSources) {
+			try {
+				all.addAll(source.get());
+			} catch (RuntimeException e) {
+				System.err.println("Discord: slash commands: " + e.getMessage());
+			}
+		}
+		guild.updateCommands().addCommands(all).queue(ok -> { }, err -> System.err.println("Discord: couldn't register the slash commands: " + err.getMessage()));
 	}
 
 	/** Container stop: post "offline" (and wait for it), then disconnect. */
@@ -635,10 +714,20 @@ public final class Discord implements Notifier {
 			net.dv8tion.jda.api.Permission.MESSAGE_HISTORY, net.dv8tion.jda.api.Permission.MANAGE_WEBHOOKS, net.dv8tion.jda.api.Permission.MESSAGE_MANAGE,
 			net.dv8tion.jda.api.Permission.MANAGE_ROLES, net.dv8tion.jda.api.Permission.MANAGE_CHANNEL, net.dv8tion.jda.api.Permission.CREATE_INSTANT_INVITE };
 
-	/** The link that adds the bot to a Discord server with every permission it needs; null while it isn't connected. */
+	/** On top of NEEDED: support tickets (channels, files) and moderation (kick, ban, timeout, audit log). */
+	static final net.dv8tion.jda.api.Permission[] NEEDED_EXTRA = { net.dv8tion.jda.api.Permission.MESSAGE_ATTACH_FILES,
+			net.dv8tion.jda.api.Permission.MESSAGE_EMBED_LINKS, net.dv8tion.jda.api.Permission.KICK_MEMBERS, net.dv8tion.jda.api.Permission.BAN_MEMBERS,
+			net.dv8tion.jda.api.Permission.MODERATE_MEMBERS, net.dv8tion.jda.api.Permission.VIEW_AUDIT_LOGS };
+
+	/** The link that adds the bot to a Discord server with every permission it needs (and slash commands); null while it isn't connected. */
 	public String inviteUrl() {
 		JDA bot = jda;
-		return bot == null || bot.getStatus() != JDA.Status.CONNECTED ? null : bot.getInviteUrl(NEEDED);
+		if (bot == null || bot.getStatus() != JDA.Status.CONNECTED) return null;
+		java.util.Set<net.dv8tion.jda.api.Permission> all = EnumSet.noneOf(net.dv8tion.jda.api.Permission.class);
+		all.addAll(java.util.Arrays.asList(NEEDED));
+		all.addAll(java.util.Arrays.asList(NEEDED_EXTRA));
+		bot.setRequiredScopes("applications.commands");
+		return bot.getInviteUrl(all);
 	}
 
 	/** What keeps the bot from doing its job on the set server and channels, for the Discord page. */
