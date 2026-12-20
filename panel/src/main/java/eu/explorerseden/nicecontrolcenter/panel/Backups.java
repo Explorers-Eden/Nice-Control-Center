@@ -89,6 +89,12 @@ public final class Backups {
 	private volatile String phase = "";
 	private volatile long filesDone;
 	private volatile long filesTotal;
+	/** Bytes of the files going in, and how many of them are written; both 0 outside the writing phase. */
+	private volatile long bytesDone;
+	private volatile long bytesTotal;
+	/** When writing started and when the current phase started (ms). */
+	private volatile long writeStarted;
+	private volatile long phaseSince;
 	private volatile String lastError;
 	private volatile String lastResult;
 	private volatile String lastCreated;
@@ -185,6 +191,14 @@ public final class Backups {
 		out.put("phase", phase);
 		out.put("filesDone", filesDone);
 		out.put("filesTotal", filesTotal);
+		out.put("bytesDone", bytesDone);
+		out.put("bytesTotal", bytesTotal);
+		out.put("phaseSeconds", running && phaseSince > 0 ? (System.currentTimeMillis() - phaseSince) / 1000 : 0);
+		// Speed and time left from the writing so far; after a few seconds, so the first files don't skew it.
+		long writing = running && writeStarted > 0 ? System.currentTimeMillis() - writeStarted : 0;
+		long perSecond = writing >= 3000 ? bytesDone * 1000 / writing : 0;
+		out.put("bytesPerSecond", perSecond);
+		out.put("etaSeconds", perSecond > 0 ? Math.max(0, bytesTotal - bytesDone) / perSecond : -1);
 		out.put("lastError", lastError);
 		out.put("lastResult", lastResult);
 		try {
@@ -258,18 +272,23 @@ public final class Backups {
 			if (slug.length() > 40) slug = slug.substring(0, 40);
 			String name = "backup-" + LocalDateTime.now(zone).format(NAME_TIME) + (slug.isEmpty() ? "" : "-" + slug) + ".zip";
 			if (server.running()) {
-				phase = "Saving the world";
+				phase("Saving the world");
 				server.note("Backup: pausing saves and flushing the world to disk");
 				savingPaused = server.quietCommand("save-off");
 				if (!server.commandAndWait("save-all flush", SAVED, 120_000)) {
 					server.note("Backup: the server didn't confirm the save within 2 minutes; backing up what's on disk");
 				}
 			}
-			phase = "Counting files";
+			phase("Counting files");
 			List<Path> files = collect();
 			filesTotal = files.size();
 			filesDone = 0;
-			phase = "Writing " + name;
+			long total = 0;
+			for (Path f : files) total += sizeOrZero(f);
+			bytesTotal = total;
+			bytesDone = 0;
+			phase("Writing " + name);
+			writeStarted = System.currentTimeMillis();
 			tmp = backupDir.resolve(name + ".partial");
 			try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(Files.newOutputStream(tmp), 1 << 16))) {
 				zip.setLevel(Deflater.BEST_SPEED);
@@ -280,6 +299,8 @@ public final class Backups {
 					entry.setTime(Files.getLastModifiedTime(file).toMillis());
 					byte[] packed = extension(rel).equals("mca") ? packedRegion(file) : null;
 					if (packed != null) {
+						// Counted by its size on disk, like the total.
+						bytesDone += sizeOrZero(file);
 						try {
 							zip.setMethod(ZipOutputStream.DEFLATED);
 							zip.putNextEntry(entry);
@@ -308,7 +329,11 @@ public final class Backups {
 					try {
 						zip.putNextEntry(entry);
 						try (InputStream in = Files.newInputStream(file)) {
-							in.transferTo(zip);
+							int n;
+							while ((n = in.read(buffer)) > 0) {
+								zip.write(buffer, 0, n);
+								bytesDone += n;
+							}
 						}
 						zip.closeEntry();
 					} catch (java.nio.file.NoSuchFileException e) {
@@ -344,7 +369,24 @@ public final class Backups {
 				}
 			}
 			phase = "";
+			bytesDone = 0;
+			bytesTotal = 0;
+			writeStarted = 0;
+			phaseSince = 0;
 			running = false;
+		}
+	}
+
+	private void phase(String name) {
+		phase = name;
+		phaseSince = System.currentTimeMillis();
+	}
+
+	private static long sizeOrZero(Path file) {
+		try {
+			return Files.size(file);
+		} catch (IOException e) {
+			return 0;
 		}
 	}
 

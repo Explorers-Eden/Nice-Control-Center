@@ -1,3 +1,7 @@
+## 1.99.3
+- Backups: the progress bar follows the bytes written instead of the file count, with speed, time left and files; while the world is saved and files are counted, the phase shows how long it has been going
+- Versions → updating with "Back up first": the backup's progress shows under the steps instead of only a spinning icon
+- Versions → Check the mods: a GitHub release older than the installed version is never offered as an update (a hand-built NiceMerl 1.8.3 was replaced by mod-v1.0.0 on the way to 26.4.1, so the server didn't start), and release files with -mc26.x in the name count as named like the installed one
 ## 1.99.2
 - Versions → Check the mods: for a hotfix (26.4.1), mods with nothing on Modrinth tagged for it are looked up for the minor version (26.4), which many mods only tag. That build is offered as an update, marked "built for 26.4", when its fabric.mod.json allows the hotfix; when it asks for exactly 26.4, the row says so and the mod stays turned off by default
 ## 1.99.1

@@ -454,6 +454,9 @@ public final class Versions {
 				for (JsonElement el : releases) {
 					JsonObject r = el.getAsJsonObject();
 					if (r.get("draft").getAsBoolean() || r.get("prerelease").getAsBoolean()) continue;
+					// Never an older version than the installed one: a jar built by hand matches no release
+					// file, and an old release named like it (NiceMerl 1.8.3 → mod-v1.0.0, 2026-12-20) must not win.
+					if (older(tagVersion(r.get("tag_name").getAsString()), m.version)) continue;
 					JsonObject a = githubAsset(r, extension, targetMc, sameName ? stem : null);
 					if (a != null) {
 						release = r;
@@ -487,12 +490,39 @@ public final class Versions {
 		}
 	}
 
-	/** A file name without its numbers and extension: "Katters.Structures.v2.9.jar" → "katters.structures.v.". */
+	/**
+	 * A file name without its numbers, Minecraft version and extension: "Katters.Structures.v2.9.jar" →
+	 * "katters.structures.v.", and "nice-merl-1.9.2-mc26.4.jar" the same as "nice-merl-1.8.3.jar".
+	 */
 	static String stem(String file) {
 		String name = file.toLowerCase(java.util.Locale.ROOT);
 		int dot = name.lastIndexOf('.');
 		if (dot > 0) name = name.substring(0, dot);
+		name = name.replaceAll("[-_+.]?mc[0-9][0-9.]*", "");
 		return name.replaceAll("[0-9]+", "");
+	}
+
+	private static final Pattern DOTTED = Pattern.compile("(\\d+(?:\\.\\d+)*)");
+
+	/** The version in a release tag without its Minecraft part: "mod-v1.9.2-mc26.4" → "1.9.2"; "" when it has none. */
+	static String tagVersion(String tag) {
+		java.util.regex.Matcher m = DOTTED.matcher(MC_TAG.matcher(tag).replaceAll(""));
+		return m.find() ? m.group(1) : "";
+	}
+
+	/** True only when both read as dotted numbers and latest is below installed; anything else is not older. */
+	static boolean older(String latest, String installed) {
+		java.util.regex.Matcher a = DOTTED.matcher(latest == null ? "" : latest);
+		java.util.regex.Matcher b = DOTTED.matcher(installed == null ? "" : installed);
+		if (!a.find() || !b.find()) return false;
+		String[] x = a.group(1).split("\\.");
+		String[] y = b.group(1).split("\\.");
+		for (int i = 0; i < Math.max(x.length, y.length); i++) {
+			long p = i < x.length ? Long.parseLong(x[i]) : 0;
+			long q = i < y.length ? Long.parseLong(y[i]) : 0;
+			if (p != q) return p < q;
+		}
+		return false;
 	}
 
 	/** stem: only a file named like the installed one (null: any). */
@@ -582,6 +612,8 @@ public final class Versions {
 		out.put("waiting", waiting != null);
 		out.put("waitingFor", waiting != null ? waitingFor : null);
 		out.put("history", history());
+		// The backup before the update (or before a rollback's restore): its progress under the steps.
+		if (running && backups.busy()) out.put("backup", backups.status());
 		return out;
 	}
 

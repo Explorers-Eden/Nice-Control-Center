@@ -47,6 +47,10 @@
 .pn-backup-status { margin: 0 0 12px; font-size: var(--fs-base); color: var(--muted); }
 .pn-backup-status .pn-bar { height: 6px; border-radius: 999px; background: rgba(var(--ink),.08); overflow: hidden; margin-top: 6px; max-width: 420px; }
 .pn-backup-status .pn-bar span { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+.pn-backup-status .pn-bar.waiting span { opacity: .35; animation: pn-pulse 1.4s ease-in-out infinite; }
+@keyframes pn-pulse { 50% { opacity: .12; } }
+#pn-update-backup-progress { margin-top: 10px; }
+#pn-update-backup-progress[hidden] { display: none; }
 .pn-backups td { vertical-align: middle; }
 .pn-field textarea { font: inherit; font-family: var(--mono); font-size: var(--fs-sm); color: var(--text);
   background: rgba(var(--ink),.06); border: 1px solid rgba(var(--ink),.12); border-radius: 8px; padding: 8px 10px; resize: vertical; }

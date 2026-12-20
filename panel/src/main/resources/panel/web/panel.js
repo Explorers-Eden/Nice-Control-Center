@@ -4569,6 +4569,22 @@
   let backupData = null;
   let restoreName = null;
 
+  const backupTime = (sec) => sec >= 3600 ? `${Math.floor(sec / 3600)} h ${Math.round(sec % 3600 / 60)} min` : sec >= 60 ? `${Math.round(sec / 60)} min` : `${Math.max(1, sec)} s`;
+
+  /** A running backup: phase, bar by bytes written, speed, time left, files; used on Backups and in the update steps. */
+  function backupProgress(st) {
+    const writing = st.bytesTotal > 0;
+    const pct = writing ? Math.min(100, Math.floor(st.bytesDone / st.bytesTotal * 100)) : 0;
+    const facts = writing
+      ? [`${pct} %`, `${bytes(st.bytesDone)} of ${bytes(st.bytesTotal)}`,
+        st.bytesPerSecond > 0 ? `${bytes(st.bytesPerSecond)}/s` : '',
+        st.etaSeconds >= 0 ? `about ${backupTime(st.etaSeconds)} left` : 'working out the time left…',
+        st.filesTotal ? `${st.filesDone.toLocaleString()} of ${st.filesTotal.toLocaleString()} files` : '']
+      : [st.phaseSeconds ? `for ${backupTime(st.phaseSeconds)}` : ''];
+    return `<div class="pn-backup-progress"><b>${esc(st.phase || 'Working…')}</b> · ${facts.filter(Boolean).map(esc).join(' · ')}
+      <div class="pn-bar${writing ? '' : ' waiting'}"><span style="width:${writing ? pct : 100}%"></span></div></div>`;
+  }
+
   async function loadBackups() {
     try {
       backupData = await api('api/backups');
@@ -4579,8 +4595,7 @@
     const st = backupData.status;
     const parts = [];
     if (st.running) {
-      const pct = st.filesTotal ? Math.round(st.filesDone / st.filesTotal * 100) : 0;
-      parts.push(`<b>${esc(st.phase || 'Working…')}</b>${st.filesTotal ? ` · ${st.filesDone} of ${st.filesTotal} files` : ''}<div class="pn-bar"><span style="width:${pct}%"></span></div>`);
+      parts.push(backupProgress(st));
     } else if (st.lastError) {
       parts.push(`<span class="np-form-msg error">${esc(st.lastError)}</span>`);
     } else if (st.lastResult) {
@@ -5673,6 +5688,8 @@
     $('pn-update-progress').hidden = !show;
     $('pn-update-phase').textContent = st.running ? (st.phase || 'Working…') : (st.result || 'Last update');
     $('pn-update-log').innerHTML = stepList(st.log, st.running);
+    $('pn-update-backup-progress').hidden = !st.backup;
+    if (st.backup) $('pn-update-backup-progress').innerHTML = backupProgress(st.backup);
     $('pn-update-go').disabled = st.running;
     $('pn-update-cancel').hidden = !st.waiting || !can('versions.manage');
     if (st.waiting) $('pn-update-phase').textContent = `Waiting for the next restart: ${st.waitingFor || 'update'}`;
