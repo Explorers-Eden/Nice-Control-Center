@@ -5736,6 +5736,8 @@
     $('pn-mod-rows').innerHTML = versionState.plan.map((m) => `<tr data-mod="${esc(m.key || m.file)}">
       <td class="name">${esc(m.name)}${m.kind === 'datapack' ? ' <span class="np-chip">data pack</span>' : ''}${m.source === 'github' ? ' <span class="np-chip" title="Linked to GitHub in Updates; checked against its releases"><i class="bi bi-github"></i> GitHub</span>' : ''}<small>${esc(m.file)}</small></td><td>${esc(m.version || '')}</td>
       <td><span class="pn-status ${esc(m.status)}">${esc(m.source === 'github' && m.status === 'unknown' ? 'GitHub didn\'t answer' : (STATUS_LABEL[m.status] || m.status))}</span>${m.newVersion ? ' ' + esc(m.newVersion) : ''}
+        ${m.builtFor ? ` <span class="np-chip" title="Nothing on Modrinth is tagged for ${esc($('pn-mc').value)}; this build is tagged ${esc(m.builtFor)} and its fabric.mod.json allows ${esc($('pn-mc').value)}">built for ${esc(m.builtFor)}</span>` : ''}
+        ${m.needsMc ? `<br><span class="pn-status missing" title="The newest build for the version before doesn't allow this one">its build needs Minecraft ${esc(m.needsMc)}</span>` : ''}
         ${m.needsLoader ? `<br><span class="pn-status missing">needs Fabric Loader ${esc(m.needsLoader)}</span>` : ''}</td>
       <td><select class="pn-plan-select">${['keep', 'update', 'disable'].filter((a) => a !== 'update' || m.status === 'update')
         .map((a) => `<option value="${a}" ${a === m.action ? 'selected' : ''}>${{ keep: 'keep as is', update: 'update', disable: 'turn off' }[a]}</option>`).join('')}</select></td></tr>`).join('')

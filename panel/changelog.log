@@ -1,3 +1,5 @@
+## 1.99.2
+- Versions → Check the mods: for a hotfix (26.4.1), mods with nothing on Modrinth tagged for it are looked up for the minor version (26.4), which many mods only tag. That build is offered as an update, marked "built for 26.4", when its fabric.mod.json allows the hotfix; when it asks for exactly 26.4, the row says so and the mod stays turned off by default
 ## 1.99.1
 - Settings and lists the panel writes (server.properties, whitelist and ops lists, MOTD, code of conduct, map, info page, backups, notes, account files, version history) go to a file next to the real one first and are swapped in one step, so a crash or kill in the middle can't leave them half-written
 - Stopping the server: the panel no longer sends SIGTERM or kills the process while the server is still writing to its console (saving chunks and data); it waits up to three times the stop timeout and kills only once the server has gone quiet. The stacks give the container 300 s to stop (stop_grace_period), so a slow save isn't cut off by Docker either

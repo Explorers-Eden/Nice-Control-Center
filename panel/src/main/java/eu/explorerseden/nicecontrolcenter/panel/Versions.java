@@ -68,6 +68,12 @@ public final class Versions {
 		/** Fabric Loader this mod needs, from fabric.mod.json (e.g. ">=0.19.5"), when the target doesn't fit. */
 		public String needsLoader;
 		transient String loaderDep;
+		/** The Minecraft version the offered file is tagged for on Modrinth when it isn't the target itself (26.4 for 26.4.1). */
+		public String builtFor;
+		/** The mod's "depends": {"minecraft": …} when the build for the version before doesn't allow the target. */
+		public String needsMc;
+		/** That "minecraft" dependency of the installed file, from fabric.mod.json. */
+		transient List<String> mcDeps;
 	}
 
 	public record HistoryEntry(long time, String from, String to, String by, String backup, String result) {
@@ -269,6 +275,7 @@ public final class Versions {
 				m.action = sameMc ? "keep" : "disable";
 			}
 		}
+		minorFallback(mods, targetMc);
 		// Not on Modrinth but linked to a GitHub repository in the mod's Updates (update_github): checked there, like the mod does.
 		Map<String, String> github = githubLinks();
 		for (ModCheck m : mods) {
@@ -277,6 +284,104 @@ public final class Versions {
 		mods.addAll(githubPacks(github, targetMc, sameMc));
 		for (ModCheck m : mods) if (!m.file.startsWith("nice-control-center-")) loaderCheck(m, targetLoader);
 		return mods;
+	}
+
+	/**
+	 * Many mods tag their builds only with the minor version (26.4), which also runs on its hotfixes (26.4.1).
+	 * For a hotfix target, the mods with nothing tagged for it are looked up for the minor version, and that
+	 * build is offered when its fabric.mod.json allows the target; otherwise needsMc says what it allows.
+	 */
+	private void minorFallback(List<ModCheck> mods, String targetMc) throws IOException, InterruptedException {
+		String minor = minorOf(targetMc);
+		if (minor == null) return;
+		List<ModCheck> missing = mods.stream().filter(m -> "missing".equals(m.status) && "mod".equals(m.kind) && m.source == null).toList();
+		if (missing.isEmpty()) return;
+		JsonObject query = new JsonObject();
+		JsonArray list = new JsonArray();
+		missing.forEach(m -> list.add(m.sha1));
+		query.add("hashes", list);
+		query.addProperty("algorithm", "sha1");
+		JsonArray loaders = new JsonArray();
+		loaders.add("fabric");
+		JsonArray games = new JsonArray();
+		games.add(minor);
+		query.add("loaders", loaders);
+		query.add("game_versions", games);
+		JsonObject updates = postJson(MODRINTH + "/version_files/update", query).getAsJsonObject();
+		for (ModCheck m : missing) {
+			if (!updates.has(m.sha1)) continue;
+			JsonObject next = updates.getAsJsonObject(m.sha1);
+			JsonObject file = primaryFile(next);
+			if (file == null) continue;
+			String sha1 = file.getAsJsonObject("hashes").get("sha1").getAsString();
+			String fileName = Path.of(file.get("filename").getAsString().replace('\\', '/')).getFileName().toString();
+			boolean same = sha1.equalsIgnoreCase(m.sha1);
+			if (!same && (!fileName.endsWith(".jar") || fileName.startsWith("."))) continue;
+			List<String> deps;
+			try {
+				deps = same ? m.mcDeps : remoteMcDeps(file.get("url").getAsString(), sha1);
+			} catch (IOException e) {
+				// Can't tell; the mod stays as it was found.
+				continue;
+			}
+			if (!McRange.allows(deps, targetMc)) {
+				m.needsMc = String.join(" or ", deps);
+				continue;
+			}
+			m.builtFor = minor;
+			if (same) {
+				m.status = "ok";
+				m.action = "keep";
+			} else {
+				m.status = "update";
+				m.action = "update";
+				m.newVersion = next.get("version_number").getAsString();
+				m.newFile = fileName;
+				m.url = file.get("url").getAsString();
+				m.newSha1 = sha1;
+			}
+		}
+	}
+
+	/** "26.4.1" → "26.4"; null when the version has no third number (or isn't a plain release). */
+	static String minorOf(String mc) {
+		if (!mc.matches("\\d+\\.\\d+\\.\\d+")) return null;
+		return mc.substring(0, mc.lastIndexOf('.'));
+	}
+
+	/** "depends" → "minecraft" of a fabric.mod.json: one string or a list; null when it has none. */
+	private static List<String> mcDeps(JsonObject modJson) {
+		if (!modJson.has("depends") || !modJson.get("depends").isJsonObject()) return null;
+		JsonElement dep = modJson.getAsJsonObject("depends").get("minecraft");
+		if (dep == null) return null;
+		List<String> out = new ArrayList<>();
+		if (dep.isJsonPrimitive()) out.add(dep.getAsString());
+		else if (dep.isJsonArray()) for (JsonElement e : dep.getAsJsonArray()) if (e.isJsonPrimitive()) out.add(e.getAsString());
+		return out.isEmpty() ? null : out;
+	}
+
+	/** Minecraft dependencies of files on Modrinth by SHA-1: the plan and the update run check the same files. */
+	private final Map<String, List<String>> remoteDeps = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/** Downloads the jar (to memory) and reads its "minecraft" dependency; an empty list when there is none. */
+	private List<String> remoteMcDeps(String url, String sha1) throws IOException, InterruptedException {
+		List<String> cached = remoteDeps.get(sha1.toLowerCase(java.util.Locale.ROOT));
+		if (cached != null) return cached;
+		HttpResponse<byte[]> r = http.send(request(url).timeout(Duration.ofMinutes(2)).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+		if (r.statusCode() != 200) throw new IOException("Download failed (" + r.statusCode() + "): " + url);
+		List<String> deps = List.of();
+		try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(r.body()))) {
+			for (var e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
+				if (!e.getName().equals("fabric.mod.json")) continue;
+				List<String> found = mcDeps(JsonParser.parseString(new String(zip.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject());
+				if (found != null) deps = List.copyOf(found);
+				break;
+			}
+		} catch (RuntimeException e) {
+			throw new IOException("Couldn't read " + url, e);
+		}
+		remoteDeps.put(sha1.toLowerCase(java.util.Locale.ROOT), deps);
+		return deps;
 	}
 
 	/** The mod's GitHub links (config/nicecontrolcenter.json → update_github): mod id or data pack name → "owner/repo". */
@@ -455,6 +560,7 @@ public final class Versions {
 				if (json.has("name")) m.name = json.get("name").getAsString();
 				if (json.has("version")) m.version = json.get("version").getAsString();
 				if (json.has("depends") && json.get("depends").isJsonObject()) {
+					m.mcDeps = mcDeps(json);
 					JsonElement dep = json.getAsJsonObject("depends").get("fabricloader");
 					if (dep != null && dep.isJsonPrimitive()) m.loaderDep = dep.getAsString();
 					else if (dep != null && dep.isJsonArray() && !dep.getAsJsonArray().isEmpty()) m.loaderDep = dep.getAsJsonArray().get(0).getAsString();
