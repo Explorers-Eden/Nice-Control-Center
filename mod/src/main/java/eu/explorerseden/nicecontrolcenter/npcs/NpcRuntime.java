@@ -119,6 +119,9 @@ public final class NpcRuntime {
 		long talkUntil;
 		/** The checkpoint it last stood at (its spot at first): where it goes back to after a fall. */
 		Games.Pos reached;
+		/** A walker's head as last shown (NaN = not yet): turned a bit each tick. */
+		float headYaw = Float.NaN;
+		float headPitch;
 		int clickLine;
 	}
 
@@ -152,6 +155,7 @@ public final class NpcRuntime {
 				keep(server);
 			}
 			sync();
+			turnHeads();
 			if (server.getTickCount() % 5 == 0) walk();
 			if (server.getTickCount() % 4 == 0) guard();
 			if (server.getTickCount() % 20 == 0) talk(server);
@@ -340,7 +344,7 @@ public final class NpcRuntime {
 
 	/** What the placed NPC looks like and where: made again when it changes. */
 	private static String looks(Npc n) {
-		return Integer.toHexString((n.skin + "|" + (Npcs.randomSkin(n.skin) ? picked.getOrDefault(n.id, "") + "|" : "") + n.skinValue + "|" + n.nameColor + "|" + n.shown() + "|" + n.description + "|" + n.pose + "|" + n.mainHand + "|" + n.equipment + "|" + n.walks() + "|" + n.sits() + "|" + n.scaleMin + "|" + n.scaleMax + "|"
+		return Integer.toHexString((n.skin + "|" + (Npcs.randomSkin(n.skin) ? pickedOf(n).texture() + "|" : "") + n.skinValue + "|" + n.nameColor + "|" + shown(n) + "|" + n.description + "|" + n.pose + "|" + n.mainHand + "|" + n.equipment + "|" + n.walks() + "|" + n.sits() + "|" + n.scaleMin + "|" + n.scaleMax + "|"
 				+ (n.spot == null ? "" : n.spot.dim + "|" + Math.round(n.spot.x * 2) + "|" + Math.round(n.spot.y * 2) + "|" + Math.round(n.spot.z * 2) + "|" + n.spot.yaw))
 				.hashCode());
 	}
@@ -418,8 +422,26 @@ public final class NpcRuntime {
 		}
 	}
 
-	/** NPC id → the texture a placed NPC with a random skin got this start (never saved, so each start picks again). */
-	private static final Map<String, String> picked = new HashMap<>();
+	/** A stored player's skin and name. */
+	private record PlayerSkin(String name, String texture) {
+		static final PlayerSkin NONE = new PlayerSkin("", "");
+	}
+
+	/** NPC id → the player a placed NPC with a random skin got this start (never saved, so each start picks again). */
+	private static final Map<String, PlayerSkin> picked = new HashMap<>();
+
+	private static PlayerSkin pickedOf(Npc n) {
+		return Npcs.randomSkin(n.skin) ? picked.getOrDefault(n.id, PlayerSkin.NONE) : PlayerSkin.NONE;
+	}
+
+	/** It shows a name: its own, or without one the player's its random skin is from. */
+	private static boolean named(Npc n) {
+		return !n.title.isBlank() || !pickedOf(n).name().isBlank();
+	}
+
+	private static String shown(Npc n) {
+		return n.title.isBlank() && named(n) ? pickedOf(n).name() : n.shown();
+	}
 
 	/** Placed NPCs with a random skin that have none yet get one; without stored heads they keep the default look until there are some. */
 	private static void pickSkins(MinecraftServer server) {
@@ -427,25 +449,26 @@ public final class NpcRuntime {
 			Npc n = settings.npc(id);
 			return n == null || !Npcs.randomSkin(n.skin);
 		});
-		List<String> pool = null;
+		List<PlayerSkin> pool = null;
 		for (Npc n : settings.npcs) {
 			if (n.spot == null || !Npcs.randomSkin(n.skin) || picked.containsKey(n.id)) continue;
 			if (pool == null) pool = playerSkins(server);
 			if (pool.isEmpty()) return;
 			// Someone no other NPC looks like, as long as there are enough players.
 			Map<String, Integer> used = new HashMap<>();
-			for (String t : picked.values()) used.merge(t, 1, Integer::sum);
-			int least = pool.stream().mapToInt(t -> used.getOrDefault(t, 0)).min().orElse(0);
-			List<String> free = pool.stream().filter(t -> used.getOrDefault(t, 0) == least).toList();
+			for (PlayerSkin t : picked.values()) used.merge(t.texture(), 1, Integer::sum);
+			int least = pool.stream().mapToInt(t -> used.getOrDefault(t.texture(), 0)).min().orElse(0);
+			List<PlayerSkin> free = pool.stream().filter(t -> used.getOrDefault(t.texture(), 0) == least).toList();
 			picked.put(n.id, free.get(random.nextInt(free.size())));
 		}
 	}
 
 	/** The skins of the players the Nice Mob Manager stored (eden:database playerheads.<number> = a head's profile), without banned ones. */
-	private static List<String> playerSkins(MinecraftServer server) {
+	private static List<PlayerSkin> playerSkins(MinecraftServer server) {
 		CompoundTag heads = server.getCommandStorage().get(Identifier.fromNamespaceAndPath("eden", "database")).getCompoundOrEmpty("playerheads");
 		var bans = server.getPlayerList().getBans();
-		Set<String> out = new java.util.LinkedHashSet<>();
+		// By texture: players with the same skin count once.
+		Map<String, PlayerSkin> out = new java.util.LinkedHashMap<>();
 		for (String key : heads.keySet()) {
 			CompoundTag head = heads.getCompoundOrEmpty(key);
 			int[] id = head.getIntArray("id").orElse(new int[0]);
@@ -453,10 +476,10 @@ public final class NpcRuntime {
 			for (Tag t : head.getListOrEmpty("properties")) {
 				if (!(t instanceof CompoundTag pr) || !"textures".equals(pr.getStringOr("name", ""))) continue;
 				String value = pr.getStringOr("value", "");
-				if (Pets.skinHash(value) != null) out.add(value.strip());
+				if (Pets.skinHash(value) != null) out.putIfAbsent(value.strip(), new PlayerSkin(head.getStringOr("name", "").strip(), value.strip()));
 			}
 		}
-		return new ArrayList<>(out);
+		return new ArrayList<>(out.values());
 	}
 
 	/** NPC ids whose picture link is being uploaded. */
@@ -546,11 +569,8 @@ public final class NpcRuntime {
 				if (n.lookAtPlayers) look(level, e);
 				continue;
 			}
-			if (n.walks()) {
-				// Waiting at a checkpoint: it may look at players near.
-				if (st.waiting && n.lookAtPlayers && st.driver != null) look(level, st.driver);
-				continue;
-			}
+			// A walker's head: turnHeads().
+			if (n.walks()) continue;
 			if (n.spot != null && e.distanceToSqr(n.spot.x, n.spot.y, n.spot.z) > 0.01) {
 				e.teleportTo(n.spot.x, n.spot.y, n.spot.z);
 				e.setDeltaMovement(0, 0, 0);
@@ -564,11 +584,46 @@ public final class NpcRuntime {
 	private static void look(ServerLevel level, LivingEntity e) {
 		var p = level.getNearestPlayer(e, 8);
 		if (p == null) return;
+		e.setYHeadRot(yawTo(e, p));
+		e.setXRot(pitchTo(e, p));
+	}
+
+	/**
+	 * Walkers look at players close by while they wait at a checkpoint, and ahead again once they walk on. Every tick
+	 * and on the body, after it copied its driver: the driver's own AI turns its head back forward each tick, so a look
+	 * set on the driver only made the head bounce.
+	 */
+	private static void turnHeads() {
+		for (Map.Entry<String, Placed> en : placed.entrySet()) {
+			Placed st = en.getValue();
+			Npc n = settings.npc(en.getKey());
+			LivingEntity b = st.body;
+			Mob d = st.driver;
+			if (n == null || !n.walks() || !n.lookAtPlayers || b == null || b.isRemoved() || d == null || d.isRemoved() || !(b.level() instanceof ServerLevel level)) continue;
+			float yaw = d.getYHeadRot(), pitch = d.getXRot();
+			var p = st.waiting ? level.getNearestPlayer(b, 8) : null;
+			if (p != null) {
+				yaw = yawTo(b, p);
+				pitch = pitchTo(b, p);
+			}
+			if (Float.isNaN(st.headYaw)) {
+				st.headYaw = d.getYHeadRot();
+				st.headPitch = d.getXRot();
+			}
+			st.headYaw = net.minecraft.util.Mth.approachDegrees(st.headYaw, yaw, 15);
+			st.headPitch = net.minecraft.util.Mth.approach(st.headPitch, pitch, 10);
+			b.setYHeadRot(st.headYaw);
+			b.setXRot(st.headPitch);
+		}
+	}
+
+	private static float yawTo(LivingEntity e, Entity p) {
+		return (float) (Math.toDegrees(Math.atan2(p.getZ() - e.getZ(), p.getX() - e.getX())) - 90);
+	}
+
+	private static float pitchTo(LivingEntity e, Entity p) {
 		double dx = p.getX() - e.getX(), dz = p.getZ() - e.getZ(), dy = p.getEyeY() - e.getEyeY();
-		float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90);
-		float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
-		e.setYHeadRot(yaw);
-		e.setXRot(Math.max(-40, Math.min(40, pitch)));
+		return Math.max(-40, Math.min(40, (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))));
 	}
 
 	/** Walkers: on to the next checkpoint, a wait there; back on the path when they fell or got stuck. */
@@ -863,10 +918,10 @@ public final class NpcRuntime {
 		nbt.append("],immovable:1b,NoGravity:1b,Silent:1b,PersistenceRequired:1b");
 		if (invulnerable) nbt.append(",Invulnerable:1b");
 		// Hostiles have no name tag: it shows through walls.
-		if (!n.title.isBlank() && !hostile) {
+		if (named(n) && !hostile) {
 			nbt.append(",CustomNameVisible:1b,CustomName:");
-			if (n.nameColor.isEmpty()) nbt.append(Json.GSON.toJson(n.shown()));
-			else nbt.append("{text:").append(Json.GSON.toJson(n.shown())).append(",color:\"").append(n.nameColor.toLowerCase(Locale.ROOT)).append("\"}");
+			if (n.nameColor.isEmpty()) nbt.append(Json.GSON.toJson(shown(n)));
+			else nbt.append("{text:").append(Json.GSON.toJson(shown(n))).append(",color:\"").append(n.nameColor.toLowerCase(Locale.ROOT)).append("\"}");
 		}
 		if (!n.description.isBlank() && !hostile) nbt.append(",description:").append(Json.GSON.toJson(n.description));
 		else nbt.append(",hide_description:1b");
@@ -874,8 +929,8 @@ public final class NpcRuntime {
 		String profile;
 		if (Npcs.randomSkin(n.skin)) {
 			// Hostiles: someone else each time one spawns.
-			List<String> pool = hostile ? playerSkins(level.getServer()) : List.of();
-			profile = profile(hostile ? pool.isEmpty() ? "" : pool.get(random.nextInt(pool.size())) : picked.getOrDefault(n.id, ""));
+			List<PlayerSkin> pool = hostile ? playerSkins(level.getServer()) : List.of();
+			profile = profile(hostile ? pool.isEmpty() ? "" : pool.get(random.nextInt(pool.size())).texture() : pickedOf(n).texture());
 		} else {
 			profile = profile(n);
 		}
@@ -1004,9 +1059,9 @@ public final class NpcRuntime {
 	private static void run(ServerPlayer p, Npc n, List<Npcs.Action> actions) {
 		MinecraftServer server = p.level().getServer();
 		for (Npcs.Action a : actions) {
-			String text = a.text.replace("{player}", p.getGameProfile().name()).replace("{uuid}", p.getStringUUID()).replace("{npc}", n.shown());
+			String text = a.text.replace("{player}", p.getGameProfile().name()).replace("{uuid}", p.getStringUUID()).replace("{npc}", shown(n));
 			if ("message".equals(a.type)) {
-				p.sendSystemMessage(n.title.isBlank() ? Component.literal(text) : chatName(n).append(Component.literal(text).withStyle(ChatFormatting.WHITE)));
+				p.sendSystemMessage(!named(n) ? Component.literal(text) : chatName(n).append(Component.literal(text).withStyle(ChatFormatting.WHITE)));
 				continue;
 			}
 			String cmd = text.startsWith("/") ? text.substring(1) : text;
@@ -1101,10 +1156,14 @@ public final class NpcRuntime {
 		}
 	}
 
-	/** "Name: " in the NPC's colour (gold without one). */
+	/** "Name: " in the NPC's colour (gold without one), with the line under its name as a tooltip. */
 	private static net.minecraft.network.chat.MutableComponent chatName(Npc n) {
-		var name = Component.literal(n.shown() + ": ");
-		return n.nameColor.isEmpty() ? name.withStyle(ChatFormatting.GOLD) : name.withStyle(st -> st.withColor(Integer.parseInt(n.nameColor.substring(1), 16)));
+		var name = Component.literal(shown(n) + ": ");
+		if (n.nameColor.isEmpty()) name.withStyle(ChatFormatting.GOLD);
+		else name.withStyle(st -> st.withColor(Integer.parseInt(n.nameColor.substring(1), 16)));
+		if (!n.description.isBlank()) name.withStyle(st -> st.withHoverEvent(new net.minecraft.network.chat.HoverEvent.ShowText(Component.literal(n.description))));
+		// Inside an empty one: what's added after it doesn't take over the tooltip.
+		return Component.empty().append(name);
 	}
 
 	private static void say(Npc n, Placed st, String line, List<ServerPlayer> to) {

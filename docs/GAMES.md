@@ -286,12 +286,15 @@ Panel: Community → NPCs; in game `/npc`.
 - Skins: a player name, a textures.minecraft.net link, or a link to any skin picture (e.g. novaskin): those are
   uploaded through MineSkin once, which needs a free API key from mineskin.org (NPCs page, top).
   `random` (or the panel's Random player button) = a random player from the heads Nice Mob Manager stored, without
-  banned ones: another one with every server start, and for hostiles each time one spawns.
+  banned ones: another one with every server start, and for hostiles each time one spawns. With the shown name empty
+  the NPC takes that player's name too (name tag and chat; hostiles never have a name tag).
+- The line under the name also shows when a player hovers the NPC's name in chat.
 - `/npc create <name>` where it should stand (facing your way), or `/npc adopt <name>` next to a mannequin you made
   before (keeps skin, pose, name, equipment). `/npc skin <name> <player name|link|base64|random>`, `/npc pose`, `/npc equip`
   (what you wear and hold), `/npc place` (or `/npc move`: it stands where you are), `/npc summon` (a fighting copy that roams, as in mob pools), `/npc remove`, `/npc list`.
 - Walking: `/npc path <name> add [seconds to wait]` at each checkpoint in order; `remove` (the last), `clear`.
   The panel picks how: round and round, back and forth, or to random checkpoints (a different one each time).
+  With "looks at players" on, a walker looks at players near it while it waits at a checkpoint.
 - Panel: actions on a right-click and on a hit (`say: Hello {player}!`, `player: spawn`, or a command as the server),
   a reward shop, talking lines (now and then, or one per click), the hostile stats.
 - **Sounds:** pick a mob (e.g. `husk`) and the NPC uses its sounds: the idle sound now and then (also when it talks or is

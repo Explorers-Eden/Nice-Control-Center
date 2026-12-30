@@ -1,4 +1,8 @@
 # Minecraft Version(s): 26.1–26.4
+## 1.121.0
+- NPCs with a random skin and no shown name take the name of the player the skin is from, on the name tag and in chat; it changes with the skin at every server start. A shown name still wins, and hostile NPCs stay without a name tag
+- NPCs that walk look at players close by while they wait at a checkpoint: the head kept snapping back forward. It now turns smoothly, stays on the player and turns ahead again when the NPC walks on
+- NPCs: hovering an NPC's name in chat shows the line under its name, when it has one
 ## 1.120.0
 - NPCs: the skin `random` (/npc skin <name> random, or Random player in the panel) gives an NPC the skin of a random player from the heads Nice Mob Manager stored (banned players left out). It changes with every server start, NPCs get different players as long as there are enough, and hostile NPCs in mob pools get a new one each time one spawns
 ## 1.119.3

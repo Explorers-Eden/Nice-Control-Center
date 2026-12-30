@@ -1,3 +1,5 @@
+## 1.103.1
+- Community → NPCs: with a random skin, the shown name says that leaving it empty uses that player's name (needs mod 1.121.0)
 ## 1.103.0
 - Community → NPCs: the sections of an NPC (Name and look, Walking, Right-click and hit, Talking, Sounds, As a hostile) open and close on their own (closed by default, remembered in the browser), each with a short note of what's set, and buttons on the NPC to open or close all of them. A new NPC starts with Name and look open, and what's open stays open after saving
 ## 1.102.0
