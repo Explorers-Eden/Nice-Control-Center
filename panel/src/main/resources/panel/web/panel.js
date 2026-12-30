@@ -2936,6 +2936,31 @@
   const ncOpen = new Set((() => { try { return JSON.parse(localStorage.getItem('pn-nc-open') || '[]'); } catch (e) { return []; } })());
   const ncKeepOpen = () => { try { localStorage.setItem('pn-nc-open', JSON.stringify([...ncOpen])); } catch (e) { /* private window */ } };
 
+  /** Open sections of an NPC ("<npc>|<section>"), remembered in the browser; the rest show only their heading. */
+  const ncSecs = new Set((() => { try { return JSON.parse(localStorage.getItem('pn-nc-secs') || '[]'); } catch (e) { return []; } })());
+  const ncKey = (card) => nc.settings.npcs[+card.dataset.npc].id || 'new' + card.dataset.npc;
+  /** Opens or closes a section: its heading and everything up to the next one. */
+  function ncFold(h, open) {
+    const k = ncKey(h.closest('[data-npc]')) + '|' + h.dataset.ncsec;
+    if (open) ncSecs.add(k); else ncSecs.delete(k);
+    try { localStorage.setItem('pn-nc-secs', JSON.stringify([...ncSecs])); } catch (e) { /* private window */ }
+    ncShowSec(h, open);
+  }
+  function ncShowSec(h, open) {
+    h.classList.toggle('open', open);
+    for (let el = h.nextElementSibling; el && !el.dataset.ncsec; el = el.nextElementSibling) el.classList.toggle('pn-nc-shut', !open);
+  }
+  /** What a section holds, in a few words beside its heading. */
+  function ncSecNote(n, k) {
+    const count = (c, word) => (c ? `${c} ${word}${c === 1 ? '' : 's'}` : '');
+    if (k === 'walk') return count((n.path || []).length, 'checkpoint');
+    if (k === 'click') return count((n.onClick || []).length + (n.onHit || []).length, 'action');
+    if (k === 'talk') return count((n.lines || []).length, 'line');
+    if (k === 'sound') return (n.voice || '').replace(/^minecraft:/, '').replace(/_/g, ' ');
+    if (k === 'hostile') return `${(n.hostile || {}).health || 0} health · ${(n.hostile || {}).damage || 0} damage`;
+    return '';
+  }
+
   async function loadNpcs(force) {
     if (nc.dirty && nc.settings && !force) { renderNpcs(); return; }
     try {
@@ -2999,6 +3024,7 @@
       const key = n.id || 'new' + i;
       const face = nc.skins[n.id] ? `<img class="pn-gm-headface" src="info/heads/${esc(nc.skins[n.id])}" alt="" width="32" height="32">` : '<i class="bi bi-person-badge"></i>';
       const field = (label, html, wide) => `<label class="pn-field${wide ? ' pn-field-wide' : ''}"><span>${label}</span>${html}</label>`;
+      const sec = (k, icon, label) => `<h4 class="pn-ps-sub pn-field-wide pn-nc-sec" data-ncsec="${k}" title="Open or close"><i class="bi bi-chevron-right pn-nc-chevron"></i><i class="bi bi-${icon}"></i> <span>${label}</span><small class="pn-hint">${esc(ncSecNote(n, k))}</small></h4>`;
       const num = (k, min, max, step, v) => `<input type="number" data-n="${k}" value="${v}" min="${min}" max="${max}" step="${step || 1}">`;
       const h = n.hostile || {};
       const hnum = (k, min, max, step) => `<input type="number" data-h="${k}" value="${h[k]}" min="${min}" max="${max}" step="${step || 1}">`;
@@ -3014,11 +3040,11 @@
           <b class="pn-gm-name">${esc(n.title || n.name || 'New NPC')}</b>${n.title && n.title !== n.name ? `<span class="pn-hint">${esc(n.name)}</span>` : ''}
           <span class="np-chip">${n.spot ? ((n.path || []).length ? `walks ${n.path.length} checkpoint${n.path.length === 1 ? '' : 's'}` : esc((n.pose || 'standing').replace('_', ' '))) : 'not placed'}</span>
           ${shop ? `<span class="np-chip gold"><i class="bi bi-shop"></i> ${esc(shop.title || shop.name)}</span>` : ''}
-          <span class="pn-rw-actions"><button type="button" class="np-btn small danger" data-nact="delete" title="Remove the NPC"><i class="bi bi-trash"></i></button></span>
+          <span class="pn-rw-actions"><span class="pn-sp-tools" data-dirty-ignore><button type="button" class="np-btn small" data-nc-all="open" title="Open every section"><i class="bi bi-arrows-expand"></i></button><button type="button" class="np-btn small" data-nc-all="close" title="Close every section"><i class="bi bi-arrows-collapse"></i></button></span><button type="button" class="np-btn small danger" data-nact="delete" title="Remove the NPC"><i class="bi bi-trash"></i></button></span>
         </div>
         <p class="pn-hint">${n.spot ? `<i class="bi bi-geo-alt"></i> Stands at ${where}. Move it with <code>/npc place ${esc(n.name)}</code>.` : `<i class="bi bi-geo-alt"></i> Not placed: stand where it should be and type <code>/npc place ${esc(n.name)}</code>. (<code>/npc summon</code> only makes a fighting copy that roams, as in mob pools.)`} In mob pools: <code>npc:${esc(n.name)}</code></p>
         <div class="pn-rw-grid">
-          <h4 class="pn-ps-sub pn-field-wide"><i class="bi bi-tag"></i> Name and look</h4>
+          ${sec('look', 'tag', `Name and look`)}
           ${field('Name (one word, for commands and mob pools)', `<input type="text" data-n="name" value="${esc(n.name)}" maxlength="32">`)}
           ${field('Shown name (empty = no name tag)', `<input type="text" data-n="title" value="${esc(n.title)}" maxlength="64">`)}
           ${field('Name colour (name tag and chat)', `<span class="pn-nc-color"><input type="color" data-n="nameColor" value="${esc(n.nameColor || '#ffffff')}">${n.nameColor ? '<button type="button" class="np-btn small" data-nact="nocolor" title="Back to the default (white tag, gold in chat)"><i class="bi bi-x-lg"></i></button>' : '<small class="pn-hint">default</small>'}</span>`)}
@@ -3030,25 +3056,25 @@
           ${field('Size: largest (random in between)', num('scaleMax', 0.1, 5, 0.05, n.scaleMax || 1))}
           ${field('Looks at players close by', `<select data-n="lookAtPlayers" data-bool="1">${opt(true, n.lookAtPlayers, 'yes')}${opt(false, n.lookAtPlayers, 'no')}</select>`)}
           <div class="pn-field pn-field-wide"><span>Wears and holds <small class="pn-hint">(<code>/npc equip ${esc(n.name)}</code>: what you wear and hold)</small></span>${ncGear(nc.equipment[n.id])}</div>
-          <h4 class="pn-ps-sub pn-field-wide"><i class="bi bi-signpost-split"></i> Walking</h4>
+          ${sec('walk', 'signpost-split', `Walking`)}
           <div class="pn-field pn-field-wide"><span>Walking path <small class="pn-hint">(<code>/npc path ${esc(n.name)} add [wait]</code> at each checkpoint)</small></span>${path ? `<ul class="pn-gm-heads">${path}</ul>` : '<p class="pn-hint">No path: it stands on its spot.</p>'}</div>
           ${field('Path', `<select data-n="pathMode">${opt('loop', n.pathMode, 'round and round')}${opt('back', n.pathMode, 'back and forth')}${opt('random', n.pathMode, 'to random checkpoints')}</select>`)}
           ${field('Walking speed (0.1–1)', num('walkSpeed', 0.1, 1, 0.05, n.walkSpeed))}
-          <h4 class="pn-ps-sub pn-field-wide"><i class="bi bi-hand-index"></i> Right-click and hit</h4>
+          ${sec('click', 'hand-index', `Right-click and hit`)}
           ${field('Reward shop on a right-click', `<select data-n="shop">${opt('', n.shop, '(none)')}${opt('rogue_unlocks', n.shop, 'Rogue unlocks (Games → Rogue Runs)')}${nc.shops.map((x) => opt(x.id, n.shop, x.title || x.name)).join('')}</select>`)}
           ${field('Wait between two (s, per player)', num('cooldownSeconds', 0, 86400, 1, n.cooldownSeconds))}
           ${field('On a right-click (one per line: <code>say: Hello {player}!</code>, <code>player: spawn</code>, or a command as the server)', `<textarea data-n="onClick" rows="3" placeholder="say: Welcome, {player}!&#10;give {player} minecraft:cookie">${esc(ncActionsText(n.onClick))}</textarea>`, true)}
           ${field('On a hit (same as above)', `<textarea data-n="onHit" rows="2" placeholder="say: Ouch!">${esc(ncActionsText(n.onHit))}</textarea>`, true)}
-          <h4 class="pn-ps-sub pn-field-wide"><i class="bi bi-chat-dots"></i> Talking</h4>
+          ${sec('talk', 'chat-dots', `Talking`)}
           ${field('Talking lines (one per line; shown under the name and in chat to players close by)', `<textarea data-n="lines" rows="3" placeholder="Nice weather today.&#10;Have you seen the fair?">${esc((n.lines || []).join('\n'))}</textarea>`, true)}
           ${field('Lines', `<select data-n="clickLines" data-bool="1">${opt(false, n.clickLines, 'now and then to players close by')}${opt(true, n.clickLines, 'the next one on each right-click')}</select>`)}
           ${field('Close by (blocks)', num('lineRadius', 2, 32, 1, n.lineRadius))}
           ${field('About every (seconds)', num('lineEverySeconds', 5, 3600, 1, n.lineEverySeconds))}
-          <h4 class="pn-ps-sub pn-field-wide"><i class="bi bi-volume-up"></i> Sounds</h4>
+          ${sec('sound', 'volume-up', `Sounds`)}
           ${field('Sounds like (a mob: its idle, hurt, death and step sounds; empty = silent)', `<input type="text" data-n="voice" value="${esc((n.voice || '').replace(/^minecraft:/, ''))}" list="pn-nc-voices" placeholder="husk">`)}
           ${field('Pitch (0.5–2; 1 = the mob\'s own)', num('voicePitch', 0.5, 2, 0.05, n.voicePitch || 1))}
           ${field('Volume (0.1–3)', num('voiceVolume', 0.1, 3, 0.1, n.voiceVolume || 1))}
-          <h4 class="pn-ps-sub pn-field-wide"><i class="bi bi-lightning"></i> As a hostile (<code>npc:${esc(n.name)}</code> in mob pools)</h4>
+          ${sec('hostile', 'lightning', `As a hostile (<code>npc:${esc(n.name)}</code> in mob pools)`)}
           ${field('Health', hnum('health', 1, 2048))}
           ${field('Damage', hnum('damage', 0, 200, 0.5))}
           ${field('Speed (0.25 is a player walking)', hnum('speed', 0.05, 1, 0.01))}
@@ -3059,7 +3085,8 @@
       </section>`;
     }).join('') || '<p class="np-empty">No NPCs yet. Stand where one should be in game and type <code>/npc create Guide</code>, or <code>/npc adopt Guide</code> next to a mannequin you made before.</p>';
     $('pn-nc-list').insertAdjacentHTML('beforeend', `<datalist id="pn-nc-voices">${NC_VOICES.map((v) => `<option value="${v}">`).join('')}</datalist>`);
-    $('pn-nc-list').querySelectorAll('input, select, textarea, button').forEach((el) => { el.disabled = !edit; });
+    $('pn-nc-list').querySelectorAll('input, select, textarea, button:not([data-nc-all])').forEach((el) => { el.disabled = !edit; });
+    $('pn-nc-list').querySelectorAll('[data-ncsec]').forEach((h) => ncShowSec(h, ncSecs.has(ncKey(h.closest('[data-npc]')) + '|' + h.dataset.ncsec)));
     $('pn-nc-save').disabled = !edit;
   }
 
@@ -3085,6 +3112,7 @@
       else if (k === 'lines') n[k] = t.value.split('\n').map((x) => x.trim()).filter(Boolean);
       else n[k] = t.value;
     } else return;
+    card.querySelectorAll('[data-ncsec]').forEach((h) => { h.querySelector('small').textContent = ncSecNote(n, h.dataset.ncsec); });
     ncChanged(false);
   });
   $('pn-nc-list').addEventListener('click', (e) => {
@@ -3097,6 +3125,10 @@
       ncKeepOpen();
       return;
     }
+    const h = e.target.closest('[data-ncsec]');
+    if (h) { ncFold(h, !h.classList.contains('open')); return; }
+    const all = e.target.closest('[data-nc-all]');
+    if (all) { all.closest('[data-npc]').querySelectorAll('[data-ncsec]').forEach((x) => ncFold(x, all.dataset.ncAll === 'open')); return; }
     const b = e.target.closest('[data-nact]');
     if (!b) return;
     const n = nc.settings.npcs[+b.closest('[data-npc]').dataset.npc];
@@ -3129,15 +3161,36 @@
     nc.settings.npcs.push({ id: '', name, title: name, description: '', skin: '', pose: 'standing', mainHand: 'right', equipment: [], spot: null, lookAtPlayers: true,
       nameColor: '', path: [], pathMode: 'loop', walkSpeed: 0.25, scaleMin: 1, scaleMax: 1, lootTable: '', onClick: [], onHit: [], cooldownSeconds: 1, shop: '', lines: [], lineRadius: 8, lineEverySeconds: 20, clickLines: false, voice: '', voicePitch: 1, voiceVolume: 1,
       hostile: { health: 20, damage: 3, speed: 0.25, armor: 0, followRange: 32 } });
-    ncOpen.add('new' + (nc.settings.npcs.length - 1));
+    const key = 'new' + (nc.settings.npcs.length - 1);
+    ncOpen.add(key);
+    [...ncSecs].filter((k) => k.startsWith(key + '|')).forEach((k) => ncSecs.delete(k));
+    ncSecs.add(key + '|look');
     ncChanged(true);
   });
   $('pn-nc-save').addEventListener('click', async () => {
+    // New NPCs get their id on saving: what was open on them stays open.
+    const fresh = nc.settings.npcs.map((n, i) => (n.id ? null : { i, name: n.name.trim() })).filter(Boolean);
     try {
       await api('api/npcs', { ...nc.settings, removed: nc.removed });
       nc.dirty = false;
       formMsg('pn-nc-msg', serverRunning ? 'Saved. The server picks it up within a few seconds.' : 'Saved.', true);
-      loadNpcs(true);
+      await loadNpcs(true);
+      let moved = false;
+      fresh.forEach(({ i, name }) => {
+        const n = nc.settings.npcs[i];
+        const secs = [...ncSecs].filter((k) => k.startsWith(`new${i}|`));
+        secs.forEach((k) => ncSecs.delete(k));
+        const open = ncOpen.delete('new' + i);
+        if (!n || !n.id || n.name !== name) return;
+        if (open) ncOpen.add(n.id);
+        secs.forEach((k) => ncSecs.add(n.id + k.slice(k.indexOf('|'))));
+        moved = true;
+      });
+      if (moved) {
+        ncKeepOpen();
+        try { localStorage.setItem('pn-nc-secs', JSON.stringify([...ncSecs])); } catch (e) { /* private window */ }
+        if (!nc.dirty) renderNpcs();
+      }
     } catch (err) {
       formMsg('pn-nc-msg', err.message, false);
     }

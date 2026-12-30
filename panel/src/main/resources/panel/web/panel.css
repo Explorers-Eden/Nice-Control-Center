@@ -1187,6 +1187,13 @@ body .pn-own-head select { -webkit-appearance: none; appearance: none; height: 3
 .pn-nc-wait input { width: 4.5rem; }
 .pn-nc-key { display: inline-flex; align-items: center; gap: .4rem; font-size: .9em; color: var(--muted); }
 .pn-nc-key input { width: 16rem; max-width: 60vw; }
+.pn-nc-sec { cursor: pointer; user-select: none; }
+.pn-nc-sec small { font-weight: 400; }
+.pn-nc-chevron { transition: transform .15s ease; opacity: .6; }
+.pn-nc-sec.open .pn-nc-chevron { transform: rotate(90deg); }
+.pn-gm-card .pn-rw-grid > .pn-nc-shut { display: none; }
+.pn-gm-card.collapsed .pn-rw-actions > .pn-sp-tools { display: none; }
+.pn-rw-actions > .pn-sp-tools { margin-right: 6px; }
 .pn-nc-color { display: inline-flex; align-items: center; gap: .5rem; }
 
 /* Game and NPC cards: titled sections with a line between them. */
