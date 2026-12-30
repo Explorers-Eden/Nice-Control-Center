@@ -1156,10 +1156,10 @@ public final class NpcRuntime {
 		}
 	}
 
-	/** "Name: " in the NPC's colour (gold without one), with the line under its name as a tooltip. */
+	/** "Name: " in the colour of its name tag (white without one), with the line under its name as a tooltip. */
 	private static net.minecraft.network.chat.MutableComponent chatName(Npc n) {
 		var name = Component.literal(shown(n) + ": ");
-		if (n.nameColor.isEmpty()) name.withStyle(ChatFormatting.GOLD);
+		if (n.nameColor.isEmpty()) name.withStyle(ChatFormatting.WHITE);
 		else name.withStyle(st -> st.withColor(Integer.parseInt(n.nameColor.substring(1), 16)));
 		if (!n.description.isBlank()) name.withStyle(st -> st.withHoverEvent(new net.minecraft.network.chat.HoverEvent.ShowText(Component.literal(n.description))));
 		// Inside an empty one: what's added after it doesn't take over the tooltip.

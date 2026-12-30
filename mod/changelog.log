@@ -1,4 +1,6 @@
 # Minecraft Version(s): 26.1–26.4
+## 1.121.1
+- NPCs: the name in chat has the same colour as the name tag, also without a colour set (white; it was gold in chat)
 ## 1.121.0
 - NPCs with a random skin and no shown name take the name of the player the skin is from, on the name tag and in chat; it changes with the skin at every server start. A shown name still wins, and hostile NPCs stay without a name tag
 - NPCs that walk look at players close by while they wait at a checkpoint: the head kept snapping back forward. It now turns smoothly, stays on the player and turns ahead again when the NPC walks on

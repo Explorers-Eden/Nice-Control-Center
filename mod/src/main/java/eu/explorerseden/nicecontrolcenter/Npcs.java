@@ -64,7 +64,7 @@ public final class Npcs {
 		public String name = "";
 		/** Shown above it; empty = no name tag. */
 		public String title = "";
-		/** The name's colour on its name tag and in chat ("#ffaa00"); empty = white on the tag, gold in chat. */
+		/** The name's colour on its name tag and in chat ("#ffaa00"); empty = white. */
 		public String nameColor = "";
 		/** A line under the name (the mannequin's description); empty = none. Talking lines show there too. */
 		public String description = "";
