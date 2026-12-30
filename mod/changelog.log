@@ -1,4 +1,6 @@
 # Minecraft Version(s): 26.1–26.4
+## 1.120.0
+- NPCs: the skin `random` (/npc skin <name> random, or Random player in the panel) gives an NPC the skin of a random player from the heads Nice Mob Manager stored (banned players left out). It changes with every server start, NPCs get different players as long as there are enough, and hostile NPCs in mob pools get a new one each time one spawns
 ## 1.119.3
 - "Player … standing on air - force-sending blocks below" in the log on every landing is gone (MC-311727, still in 26.4 and 26.4.1, like the standing-on-air mod did for 26.3): Minecraft judged it from where the player stood before the move, so each jump or fall counted. The check now runs after the move and only resends the blocks under the player when there really is nothing to stand on, and that line only shows in debug logs
 ## 1.119.2

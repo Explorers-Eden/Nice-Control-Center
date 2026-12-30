@@ -142,6 +142,7 @@ public final class NpcRuntime {
 		if (eu.explorerseden.nicecontrolcenter.core.PanelFeatures.on()) CommandTree.onRegister(d -> commands(d));
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			modified = -1;
+			picked.clear();
 			reload();
 			migrateShops();
 		});
@@ -339,7 +340,7 @@ public final class NpcRuntime {
 
 	/** What the placed NPC looks like and where: made again when it changes. */
 	private static String looks(Npc n) {
-		return Integer.toHexString((n.skin + "|" + n.skinValue + "|" + n.nameColor + "|" + n.shown() + "|" + n.description + "|" + n.pose + "|" + n.mainHand + "|" + n.equipment + "|" + n.walks() + "|" + n.sits() + "|" + n.scaleMin + "|" + n.scaleMax + "|"
+		return Integer.toHexString((n.skin + "|" + (Npcs.randomSkin(n.skin) ? picked.getOrDefault(n.id, "") + "|" : "") + n.skinValue + "|" + n.nameColor + "|" + n.shown() + "|" + n.description + "|" + n.pose + "|" + n.mainHand + "|" + n.equipment + "|" + n.walks() + "|" + n.sits() + "|" + n.scaleMin + "|" + n.scaleMax + "|"
 				+ (n.spot == null ? "" : n.spot.dim + "|" + Math.round(n.spot.x * 2) + "|" + Math.round(n.spot.y * 2) + "|" + Math.round(n.spot.z * 2) + "|" + n.spot.yaw))
 				.hashCode());
 	}
@@ -363,6 +364,7 @@ public final class NpcRuntime {
 				if (p.body != null) p.body.discard();
 			}
 		}
+		pickSkins(server);
 		Map<String, LivingEntity> bodies = new HashMap<>();
 		Map<String, Mob> drivers = new HashMap<>();
 		Map<String, Entity> seats = new HashMap<>();
@@ -414,6 +416,47 @@ public final class NpcRuntime {
 			if (level == null || !level.isPositionEntityTicking(BlockPos.containing(n.spot.x, n.spot.y, n.spot.z))) continue;
 			summonPlaced(level, n, st);
 		}
+	}
+
+	/** NPC id → the texture a placed NPC with a random skin got this start (never saved, so each start picks again). */
+	private static final Map<String, String> picked = new HashMap<>();
+
+	/** Placed NPCs with a random skin that have none yet get one; without stored heads they keep the default look until there are some. */
+	private static void pickSkins(MinecraftServer server) {
+		picked.keySet().removeIf(id -> {
+			Npc n = settings.npc(id);
+			return n == null || !Npcs.randomSkin(n.skin);
+		});
+		List<String> pool = null;
+		for (Npc n : settings.npcs) {
+			if (n.spot == null || !Npcs.randomSkin(n.skin) || picked.containsKey(n.id)) continue;
+			if (pool == null) pool = playerSkins(server);
+			if (pool.isEmpty()) return;
+			// Someone no other NPC looks like, as long as there are enough players.
+			Map<String, Integer> used = new HashMap<>();
+			for (String t : picked.values()) used.merge(t, 1, Integer::sum);
+			int least = pool.stream().mapToInt(t -> used.getOrDefault(t, 0)).min().orElse(0);
+			List<String> free = pool.stream().filter(t -> used.getOrDefault(t, 0) == least).toList();
+			picked.put(n.id, free.get(random.nextInt(free.size())));
+		}
+	}
+
+	/** The skins of the players the Nice Mob Manager stored (eden:database playerheads.<number> = a head's profile), without banned ones. */
+	private static List<String> playerSkins(MinecraftServer server) {
+		CompoundTag heads = server.getCommandStorage().get(Identifier.fromNamespaceAndPath("eden", "database")).getCompoundOrEmpty("playerheads");
+		var bans = server.getPlayerList().getBans();
+		Set<String> out = new java.util.LinkedHashSet<>();
+		for (String key : heads.keySet()) {
+			CompoundTag head = heads.getCompoundOrEmpty(key);
+			int[] id = head.getIntArray("id").orElse(new int[0]);
+			if (id.length == 4 && bans.isBanned(new net.minecraft.server.players.NameAndId(net.minecraft.core.UUIDUtil.uuidFromIntArray(id), head.getStringOr("name", "")))) continue;
+			for (Tag t : head.getListOrEmpty("properties")) {
+				if (!(t instanceof CompoundTag pr) || !"textures".equals(pr.getStringOr("name", ""))) continue;
+				String value = pr.getStringOr("value", "");
+				if (Pets.skinHash(value) != null) out.add(value.strip());
+			}
+		}
+		return new ArrayList<>(out);
 	}
 
 	/** NPC ids whose picture link is being uploaded. */
@@ -828,7 +871,14 @@ public final class NpcRuntime {
 		if (!n.description.isBlank() && !hostile) nbt.append(",description:").append(Json.GSON.toJson(n.description));
 		else nbt.append(",hide_description:1b");
 		nbt.append(",pose:\"").append(n.pose.equals("sitting") ? "standing" : n.pose).append("\",main_hand:\"").append(n.mainHand).append("\"");
-		String profile = profile(n);
+		String profile;
+		if (Npcs.randomSkin(n.skin)) {
+			// Hostiles: someone else each time one spawns.
+			List<String> pool = hostile ? playerSkins(level.getServer()) : List.of();
+			profile = profile(hostile ? pool.isEmpty() ? "" : pool.get(random.nextInt(pool.size())) : picked.getOrDefault(n.id, ""));
+		} else {
+			profile = profile(n);
+		}
 		if (profile != null) nbt.append(",profile:").append(profile);
 		nbt.append("}");
 		LivingEntity e = (LivingEntity) load(level, "minecraft:mannequin", nbt.toString());
@@ -1109,11 +1159,17 @@ public final class NpcRuntime {
 					settings.npcs.remove(n);
 					return saved(ctx, "Removed the NPC " + n.name + ".");
 				})))
-				.then(Cmd.literal("skin").then(npcArg.get().then(Cmd.argument("skin", StringArgumentType.greedyString()).executes(ctx -> {
+				.then(Cmd.literal("skin").then(npcArg.get().then(Cmd.argument("skin", StringArgumentType.greedyString()).suggests((ctx, b) -> Cmd.suggest(List.of(Npcs.RANDOM_SKIN), b)).executes(ctx -> {
 					Npc n = npc(ctx);
 					if (n == null) return fail(ctx, "There's no such NPC.");
 					String s = StringArgumentType.getString(ctx, "skin").strip();
-					if (profile(s) == null && !Npcs.pictureLink(s)) return fail(ctx, "Use a player name, a link to the skin picture, a textures.minecraft.net hash, or the base64 value.");
+					if (profile(s) == null && !Npcs.pictureLink(s)) return fail(ctx, "Use a player name, random, a link to the skin picture, a textures.minecraft.net hash, or the base64 value.");
+					if (Npcs.randomSkin(s)) {
+						n.skin = Npcs.RANDOM_SKIN;
+						return saved(ctx, playerSkins(ctx.getSource().getServer()).isEmpty()
+								? n.name + ": a random player's skin, once the Nice Mob Manager has stored player heads (none yet)."
+								: n.name + ": a random player's skin, another one with every server start.");
+					}
 					n.skin = s;
 					if (Npcs.pictureLink(s)) {
 						saved(ctx, n.name + ": uploading the picture through MineSkin; it shows in a few seconds.");

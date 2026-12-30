@@ -3023,7 +3023,7 @@
           ${field('Shown name (empty = no name tag)', `<input type="text" data-n="title" value="${esc(n.title)}" maxlength="64">`)}
           ${field('Name colour (name tag and chat)', `<span class="pn-nc-color"><input type="color" data-n="nameColor" value="${esc(n.nameColor || '#ffffff')}">${n.nameColor ? '<button type="button" class="np-btn small" data-nact="nocolor" title="Back to the default (white tag, gold in chat)"><i class="bi bi-x-lg"></i></button>' : '<small class="pn-hint">default</small>'}</span>`)}
           ${field('Line under the name (optional)', `<input type="text" data-n="description" value="${esc(n.description)}" maxlength="100" placeholder="e.g. Right-click me!">`)}
-          ${field('Skin: a player name, a link to a skin picture (any site; uploaded through MineSkin), a textures.minecraft.net link or hash, or the base64 value', `<span class="pn-gm-skin">${nc.skins[n.id] ? face : ''}<input type="text" data-n="skin" value="${esc(n.skin)}" placeholder="Notch"></span>${n.skinError ? `<small class="pn-hint pn-warn"><i class="bi bi-exclamation-triangle"></i> ${esc(n.skinError)}</small>` : /^https?:\/\//i.test(n.skin || '') && !/textures\.minecraft\.net/i.test(n.skin) && n.skin !== n.skinSource ? '<small class="pn-hint">Uploading through MineSkin after saving (a few seconds, server running).</small>' : ''}`, true)}
+          ${field('Skin: a player name, a link to a skin picture (any site; uploaded through MineSkin), a textures.minecraft.net link or hash, the base64 value, or <code>random</code>', `<span class="pn-gm-skin">${nc.skins[n.id] ? face : ''}<input type="text" data-n="skin" value="${esc(n.skin)}" placeholder="Notch"><button type="button" class="np-btn small" data-nact="randomskin" title="A random player's skin, another one with every server start"><i class="bi bi-shuffle"></i> Random player</button></span>${/^\s*random\s*$/i.test(n.skin || '') ? '<small class="pn-hint">A player from the heads Nice Mob Manager stored (banned players left out), another one with every server start; as a hostile, someone else each time one spawns.</small>' : n.skinError ? `<small class="pn-hint pn-warn"><i class="bi bi-exclamation-triangle"></i> ${esc(n.skinError)}</small>` : /^https?:\/\//i.test(n.skin || '') && !/textures\.minecraft\.net/i.test(n.skin) && n.skin !== n.skinSource ? '<small class="pn-hint">Uploading through MineSkin after saving (a few seconds, server running).</small>' : ''}`, true)}
           ${field('Pose', `<select data-n="pose">${nc.poses.map((p) => opt(p, n.pose, p.replace('_', ' '))).join('')}</select>`)}
           ${field('Main hand', `<select data-n="mainHand">${opt('right', n.mainHand, 'right')}${opt('left', n.mainHand, 'left')}</select>`)}
           ${field('Size: smallest (1 = a player)', num('scaleMin', 0.1, 5, 0.05, n.scaleMin || 1))}
@@ -3104,6 +3104,11 @@
       const c = n.path[+b.dataset.pi];
       if (n.id) nc.removed.path.push(spotKey(n.id, 'path', c.pos));
       n.path.splice(+b.dataset.pi, 1);
+      ncChanged(true);
+    } else if (b.dataset.nact === 'randomskin') {
+      n.skin = 'random';
+      n.skinError = '';
+      delete nc.skins[n.id];
       ncChanged(true);
     } else if (b.dataset.nact === 'nocolor') {
       n.nameColor = '';

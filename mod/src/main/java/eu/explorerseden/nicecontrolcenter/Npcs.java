@@ -68,7 +68,7 @@ public final class Npcs {
 		public String nameColor = "";
 		/** A line under the name (the mannequin's description); empty = none. Talking lines show there too. */
 		public String description = "";
-		/** A player name, a textures.minecraft.net link or hash, or the base64 value; empty = the default look. */
+		/** A player name, a textures.minecraft.net link or hash, the base64 value, or {@link #RANDOM_SKIN}; empty = the default look. */
 		public String skin = "";
 		/** A PNG link's skin as uploaded through MineSkin: its texture value, the link it was made from, or why it failed. */
 		public String skinValue = "";
@@ -182,6 +182,13 @@ public final class Npcs {
 			hostile.armor = Math.max(0, Math.min(30, hostile.armor));
 			hostile.followRange = Math.max(8, Math.min(64, hostile.followRange));
 		}
+	}
+
+	/** As a skin: a random player from the Nice Mob Manager's stored heads, another one with every server start. */
+	public static final String RANDOM_SKIN = "random";
+
+	public static boolean randomSkin(String skin) {
+		return skin != null && skin.strip().equalsIgnoreCase(RANDOM_SKIN);
 	}
 
 	/** A link to a picture somewhere other than Mojang's skin server (uploaded through MineSkin). */
