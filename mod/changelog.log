@@ -1,4 +1,7 @@
 # Minecraft Version(s): 26.1–26.4
+## 1.123.3
+- NPCs that walk go through every door that isn't in their way: doors placed sideways look open but count as closed in Minecraft, so NPCs took them for a wall (iron doors too). Now it's about where the door's panel is; a doorway that looks closed still stops them, and they take another way when there is one
+- A place an NPC got stuck at is a way again as soon as the block there changes, e.g. when someone opens the door. It was avoided for the full 10 minutes before
 ## 1.123.2
 - NPCs find out on their own whether a skin has slim or wide arms: links, hashes and many copied texture values don't say so, and slim skins then showed on the wide body. The skin's picture is looked at once and the result kept (nicecontrolcenter/skin-models.json); also for random skins and the shop NPC in Rogue Runs
 - Updates: on a hotfix like 26.4.1, a newer version that's only marked for 26.4 on Modrinth is found too, when it's well after the newest one marked for 26.4.1 and the mod's own file allows it. It always waits for approval in the dashboard, also with update_mode auto

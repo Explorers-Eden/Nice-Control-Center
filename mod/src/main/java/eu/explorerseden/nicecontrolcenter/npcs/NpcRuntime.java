@@ -805,10 +805,16 @@ public final class NpcRuntime {
 		// Nearest first: y, y+1, y-1, y+2, y-2 … ±4.
 		for (int off : new int[] { 0, 1, -1, 2, -2, 3, -3, 4, -4 }) {
 			BlockPos feet = new BlockPos(bx, by + off, bz);
-			if (level.getBlockState(feet).getCollisionShape(level, feet).isEmpty() && level.getBlockState(feet.above()).getCollisionShape(level, feet.above()).isEmpty()
+			if (clear(level, feet) && clear(level, feet.above())
 					&& !level.getBlockState(feet.below()).getCollisionShape(level, feet.below()).isEmpty()) return feet.getY();
 		}
 		return y;
+	}
+
+	/** Nothing in the way there; a door only takes up its edge of the block. */
+	private static boolean clear(net.minecraft.world.level.Level level, BlockPos pos) {
+		var state = level.getBlockState(pos);
+		return state.getBlock() instanceof net.minecraft.world.level.block.DoorBlock || state.getCollisionShape(level, pos).isEmpty();
 	}
 
 	private static void advance(Npc n, Placed st) {
