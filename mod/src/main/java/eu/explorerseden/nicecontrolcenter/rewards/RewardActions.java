@@ -56,6 +56,11 @@ public final class RewardActions {
 
 	/** Gives one action to a player (online may be null: then what needs them waits or works offline). */
 	public static String give(MinecraftServer server, UUID uuid, String name, ServerPlayer online, Rewards.Action a, String by) {
+		return give(server, uuid, name, online, a, by, RewardsControl.fromGame());
+	}
+
+	/** game: a game pays this, so the player's points boost counts. */
+	private static String give(MinecraftServer server, UUID uuid, String name, ServerPlayer online, Rewards.Action a, String by, boolean game) {
 		String problem = Rewards.validate(a, RewardsControl.settings());
 		if (problem != null) throw new Refused(problem);
 		String id = uuid.toString();
@@ -69,9 +74,11 @@ public final class RewardActions {
 				// A fixed amount, plus per score for game triggers ("2 + 1 per jump").
 				long n = a.amount + Math.round(a.level * RewardsControl.currentScore());
 				if (n == 0) throw new Refused("no " + eu.explorerseden.nicecontrolcenter.players.PointsStore.settings().name + " this time.");
-				long now = eu.explorerseden.nicecontrolcenter.players.PointsStore.add(id, name, n, by);
+				String boost = game ? eu.explorerseden.nicecontrolcenter.players.PointsStore.boostText(id, n) : "";
+				if (game) n = eu.explorerseden.nicecontrolcenter.players.PointsStore.boosted(id, n);
+				long now = eu.explorerseden.nicecontrolcenter.players.PointsStore.add(id, name, n, by + boost);
 				var s = eu.explorerseden.nicecontrolcenter.players.PointsStore.settings();
-				return (n > 0 ? "+" : "") + eu.explorerseden.nicecontrolcenter.Points.amount(s, n) + " (" + String.format(Locale.ROOT, "%,d", now) + ")";
+				return (n > 0 ? "+" : "") + eu.explorerseden.nicecontrolcenter.Points.amount(s, n) + boost + " (" + String.format(Locale.ROOT, "%,d", now) + ")";
 			}
 			case "claimblocks" -> {
 				var data = ClaimStore.data();
@@ -109,6 +116,18 @@ public final class RewardActions {
 				eu.explorerseden.nicecontrolcenter.claims.GameClaims.inbox(online, List.of(st), "Your trophy is in your inbox: /inbox");
 				return Trophies.title(boss) + " trophy (in your inbox)";
 			}
+			case "freespins" -> {
+				int now = Perks.addFreeSpins(id, name, a.amount);
+				return a.amount + " free slot spin" + (a.amount == 1 ? "" : "s") + (now > a.amount ? " (" + String.format(Locale.ROOT, "%,d", now) + " in all)" : "");
+			}
+			case "joineffect" -> {
+				Rewards.Effect e = Rewards.effect(a.target);
+				Perks.Holder h = Perks.holder(id);
+				if (h != null && Long.valueOf(-1).equals(h.effects.get(e.id()))) throw new Refused(name + " has the " + e.label() + " effect for good already.");
+				long want = a.seconds == 0 ? -1 : ms;
+				long left = Perks.addEffect(id, name, e.id(), want);
+				return "the join and leave effect " + e.label() + (want == -1 ? " for good" : " for " + Perks.human(want) + (left > want + 1000 ? " (" + Perks.human(left) + " in all)" : "")) + ", change it with /joineffect";
+			}
 			case "coupons" -> {
 				int value = (int) Math.round(a.level);
 				Perks.addCoupons(id, name, value, a.amount);
@@ -121,7 +140,7 @@ public final class RewardActions {
 				long left = Perks.add(id, name, k, level, ms);
 				if (k == Perks.Kind.SPOTLIGHT) Perks.syncSpotlight();
 				String lv = Perks.levelText(k, level);
-				return k.label + (lv.isEmpty() ? "" : " " + lv) + " for " + Perks.human(ms) + (left > ms ? " (" + Perks.human(left) + " in all)" : "");
+				return k.shown() + (lv.isEmpty() ? "" : " " + lv) + " for " + Perks.human(ms) + (left > ms ? " (" + Perks.human(left) + " in all)" : "");
 			}
 		}
 	}
@@ -132,6 +151,8 @@ public final class RewardActions {
 		return switch (type) {
 			case "fly" -> TempFly.take(uuid, online);
 			case "coupons" -> Perks.takeCoupons(id);
+			case "freespins" -> Perks.takeFreeSpins(id);
+			case "joineffect" -> Perks.takeEffects(id);
 			case "listings" -> {
 				boolean had = MarketStore.data().extraListings(id) > 0;
 				MarketStore.data().addExtraListings(id, -MarketStore.data().extraListings(id));
@@ -153,6 +174,28 @@ public final class RewardActions {
 		};
 	}
 
+	/** What an action gives, as a shop shows it before buying. */
+	public static String describe(Rewards.Action a) {
+		var points = eu.explorerseden.nicecontrolcenter.players.PointsStore.settings();
+		String time = a.seconds > 0 ? " (" + Perks.human(a.seconds * 1000) + ")" : "";
+		switch (a.type) {
+			case "joineffect" -> {
+				Rewards.Effect e = Rewards.effect(a.target);
+				return "Join and leave effect " + (e == null ? a.target : e.label()) + (a.seconds > 0 ? time : " (for good)");
+			}
+			case "pointsboost" -> {
+				return points.name + " boost " + Perks.levelText(Perks.Kind.POINTSBOOST, (int) Math.round(a.level * 10)) + " in games" + time;
+			}
+			case "freespins" -> {
+				return a.amount + " free slot spin" + (a.amount == 1 ? "" : "s");
+			}
+			default -> {
+				Rewards.ActionType t = Rewards.actionType(a.type);
+				return t == null ? a.type : t.label() + (a.amount != 0 ? " " + a.amount : "") + time + (a.target.isBlank() ? "" : " " + a.target);
+			}
+		}
+	}
+
 	private static Pets.Pet pet(String nameOrId) {
 		Pets.Settings s = PetStore.settings();
 		return s.pets.stream().filter(p -> p.name.equalsIgnoreCase(nameOrId)).findFirst().orElse(s.pet(nameOrId));
@@ -169,7 +212,7 @@ public final class RewardActions {
 		LiteralArgumentBuilder<CommandSourceStack> root = Cmd.literal("reward").requires(Permissions.require(PERMISSION, PermissionLevel.GAMEMASTERS));
 		var players = (java.util.function.Supplier<com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, ?>>) () -> Cmd.argument("players", GameProfileArgument.gameProfile());
 		// Timed with a level/multiplier.
-		for (String type : List.of("xp", "blockboost", "bondboost")) {
+		for (String type : List.of("xp", "blockboost", "bondboost", "pointsboost")) {
 			root.then(Cmd.literal(type).then(players.get()
 					.then(Cmd.literal("off").executes(ctx -> off(ctx, type)))
 					.then(Cmd.argument("multiplier", DoubleArgumentType.doubleArg(1.1, 5)).then(Cmd.argument("time", TimeArgument.time(1))
@@ -213,6 +256,20 @@ public final class RewardActions {
 							a.level = IntegerArgumentType.getInteger(ctx, "worth");
 							a.amount = IntegerArgumentType.getInteger(ctx, "count");
 						}))))));
+		root.then(Cmd.literal("freespins").then(players.get()
+				.then(Cmd.literal("off").executes(ctx -> off(ctx, "freespins")))
+				.then(Cmd.argument("amount", IntegerArgumentType.integer(1, 1000))
+						.executes(ctx -> run(ctx, "freespins", a -> a.amount = IntegerArgumentType.getInteger(ctx, "amount"))))));
+		// For good, or for real days (Minecraft's own time argument counts game days: 20 minutes).
+		var effects = players.get().then(Cmd.literal("off").executes(ctx -> off(ctx, "joineffect")));
+		for (Rewards.Effect e : Rewards.EFFECTS) {
+			effects.then(Cmd.literal(e.id()).executes(ctx -> run(ctx, "joineffect", a -> a.target = e.id()))
+					.then(Cmd.argument("days", IntegerArgumentType.integer(1, 365)).executes(ctx -> run(ctx, "joineffect", a -> {
+						a.target = e.id();
+						a.seconds = IntegerArgumentType.getInteger(ctx, "days") * 86_400L;
+					}))));
+		}
+		root.then(Cmd.literal("joineffect").then(effects));
 		root.then(Cmd.literal("pet").then(players.get()
 				.then(Cmd.argument("pet", StringArgumentType.string())
 						.suggests((ctx, b) -> Cmd.suggest(PetStore.settings().pets.stream().map(p -> p.name.contains(" ") ? "\"" + p.name + "\"" : p.name), b))
@@ -275,7 +332,7 @@ public final class RewardActions {
 		for (NameAndId w : who) {
 			ServerPlayer online = server.getPlayerList().getPlayer(w.id());
 			try {
-				String line = give(server, w.id(), w.name(), online, a, ctx.getSource().getTextName());
+				String line = give(server, w.id(), w.name(), online, a, ctx.getSource().getTextName(), RewardsControl.fromGame() || eu.explorerseden.nicecontrolcenter.log.ConsoleRunner.fromGame(ctx.getSource()));
 				done++;
 				if (online != null && !type.equals("fly") && !type.equals("pet") && !(type.equals("points") && eu.explorerseden.nicecontrolcenter.players.PointsStore.playing(online))) online.sendSystemMessage(Component.literal("Reward: " + line).withStyle(ChatFormatting.GOLD));
 				ctx.getSource().sendSuccess(() -> Component.literal(w.name() + ": " + line), true);
@@ -324,9 +381,15 @@ public final class RewardActions {
 				Perks.Kind kind = Perks.Kind.of(k);
 				if (kind == null || (p.left <= 0 && p.left != -1)) return;
 				String lv = Perks.levelText(kind, p.level);
-				out.add(kind.label + (lv.isEmpty() ? "" : " " + lv) + ": " + Perks.human(p.left));
+				out.add(kind.shown() + (lv.isEmpty() ? "" : " " + lv) + ": " + Perks.human(p.left));
 			});
 			h.coupons.forEach((value, n) -> out.add(n + " × " + Perks.couponName(value) + (n == 1 ? "" : "s")));
+			if (h.freeSpins > 0) out.add("Free slot spins: " + String.format(Locale.ROOT, "%,d", h.freeSpins));
+			for (Rewards.Effect e : Rewards.EFFECTS) {
+				if (!Perks.hasEffect(id, e.id())) continue;
+				long until = h.effects.get(e.id());
+				out.add("Join and leave effect " + e.label() + ": " + Perks.human(until == -1 ? -1 : until - System.currentTimeMillis()) + " (/joineffect)");
+			}
 		}
 		int extra = MarketStore.data().extraListings(id);
 		if (extra > 0) out.add("+" + extra + " market listing slots");

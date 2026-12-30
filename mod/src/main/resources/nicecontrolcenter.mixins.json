@@ -102,6 +102,7 @@
 		"CommandQueueEntryMixin",
 		"CommandTreeMixin",
 		"BlockDisplayAccessor",
+		"CommandSourceStackAccessor",
 		"DedicatedServerAccessor",
 		"DedicatedServerPauseMixin",
 		"DedicatedServerSettingsAccessor",

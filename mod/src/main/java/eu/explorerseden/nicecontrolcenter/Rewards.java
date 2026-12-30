@@ -103,13 +103,13 @@ public final class Rewards {
 	/** What one reward action gives; which fields count depends on the type (see ACTIONS). */
 	public static final class Action {
 		public String type = "fly";
-		/** Claim blocks, listing slots, pet slots, coupon count. */
+		/** Claim blocks, listing slots, pet slots, coupon count, free slot spins. */
 		public int amount = 0;
-		/** Multiplier for xp/blockboost/bondboost (2 = ×2), haste level, what a coupon is worth (currency items off), points per score. */
+		/** Multiplier for xp/blockboost/bondboost/pointsboost (2 = ×2), haste level, what a coupon is worth (currency items off), points per score. */
 		public double level = 0;
 		/** How long, in seconds (0 = for good where that's allowed). */
 		public long seconds = 0;
-		/** Pet name or id (pet). */
+		/** Pet name or id (pet), boss (trophy), effect id (joineffect). */
 		public String target = "";
 	}
 
@@ -131,7 +131,45 @@ public final class Rewards {
 			new ActionType("blockboost", "Claim-block boost", "ls"),
 			new ActionType("bondboost", "Pet bond boost", "ls"),
 			new ActionType("toolcare", "Tool care (half wear)", "s"),
-			new ActionType("trophy", "Boss trophy", "t"));
+			new ActionType("trophy", "Boss trophy", "t"),
+			new ActionType("joineffect", "Join and leave effect", "ts"),
+			new ActionType("pointsboost", "Points boost (games only)", "ls"),
+			new ActionType("freespins", "Free slot spins", "a"));
+
+	/** A burst of particles where a player appears or leaves (joineffect's target is the id). */
+	public record Effect(String id, String label) {
+	}
+
+	public static final List<Effect> EFFECTS = List.of(
+			// Minecraft.
+			new Effect("fireworks", "Fireworks"),
+			new Effect("hearts", "Hearts"),
+			new Effect("notes", "Music Notes"),
+			new Effect("petals", "Cherry Grove"),
+			new Effect("totem", "Second Chance"),
+			new Effect("sculk", "Deep Dark"),
+			// Fabled Roots' races.
+			new Effect("frostborne", "Frostborne"),
+			new Effect("netherian", "Netherian"),
+			new Effect("endling", "Endling"),
+			new Effect("dunesworn", "Dunesworn"),
+			new Effect("moonshroud", "Moonshroud"),
+			new Effect("orebringer", "Orebringer"),
+			new Effect("turtlekin", "Turtlekin"),
+			new Effect("aetherian", "Aetherian"),
+			new Effect("oakhearted", "Oakhearted"),
+			new Effect("palehearted", "Palehearted"),
+			// Katter's Structures, Warping Wonders, Enchantments Encore, Nice Mob Variants, Nice Fishing.
+			new Effect("deepblue", "Deep Blue"),
+			new Effect("waypoint", "Waypoint"),
+			new Effect("enchanter", "Enchanter"),
+			new Effect("gooey", "Gooey Treat"),
+			new Effect("bigcatch", "Big Catch"));
+
+	public static Effect effect(String id) {
+		for (Effect e : EFFECTS) if (e.id().equals(id)) return e;
+		return null;
+	}
 
 	public static ActionType actionType(String id) {
 		for (ActionType a : ACTIONS) if (a.id().equals(id)) return a;
@@ -249,11 +287,20 @@ public final class Rewards {
 				if (a.amount < 1 || a.amount > 100) return "1 to 100 coupons.";
 				if (a.level < 1 || a.level > 10_000 || a.level != Math.floor(a.level)) return "a coupon is worth 1 to 10,000 whole currency items.";
 			}
-			case "xp", "blockboost", "bondboost" -> {
+			case "xp", "blockboost", "bondboost", "pointsboost" -> {
 				if (a.level < 1.1 || a.level > 5) return "the multiplier is ×1.1 to ×5.";
 			}
 			case "haste" -> {
 				if (a.level < 1 || a.level > 3) return "Haste is level 1 to 3.";
+			}
+			case "freespins" -> {
+				if (a.amount < 1 || a.amount > 1000) return "1 to 1,000 free spins.";
+			}
+			case "joineffect" -> {
+				if (effect(a.target) == null) return "pick a join and leave effect.";
+				// Real time, or for good.
+				if (a.seconds < 0 || a.seconds > 365L * 86_400) return "a time up to 365 days, or 0 for good.";
+				return null;
 			}
 			case "pet" -> {
 				if (a.target.isBlank()) return "pick a pet.";

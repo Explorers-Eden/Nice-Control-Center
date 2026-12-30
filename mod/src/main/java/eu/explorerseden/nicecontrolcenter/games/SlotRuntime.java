@@ -250,12 +250,15 @@ public final class SlotRuntime {
 			return;
 		}
 		Points.Settings ps = PointsStore.settings();
+		boolean free = false;
 		if (t.cost > 0) {
 			if (!ps.enabled) {
 				p.sendOverlayMessage(Words.lit("Slot Machines need " + ps.name + ", which are off").withStyle(ChatFormatting.RED));
 				return;
 			}
-			if (!PointsStore.take(p.getStringUUID(), p.getGameProfile().name(), t.cost, "Slot Machine " + t.shown())) {
+			// Free spins go first.
+			free = eu.explorerseden.nicecontrolcenter.players.Perks.useFreeSpin(p.getStringUUID());
+			if (!free && !PointsStore.take(p.getStringUUID(), p.getGameProfile().name(), t.cost, "Slot Machine " + t.shown())) {
 				p.sendOverlayMessage(Words.lit("A pull costs " + Points.amount(ps, t.cost) + "; you have " + Points.amount(ps, PointsStore.balance(p.getStringUUID())))
 						.withStyle(ChatFormatting.RED));
 				level.playSound(null, parts.lever(), SoundEvents.NOTE_BLOCK_BASS.value(), SoundSource.BLOCKS, 0.6f, 0.6f);
@@ -276,6 +279,10 @@ public final class SlotRuntime {
 		int last = (int) Math.round(t.spinSeconds * 20);
 		s.stopAt = new int[] { Math.max(6, last * 2 / 5), Math.max(10, last * 7 / 10), Math.max(14, last) };
 		spinning.put(m.id, s);
+		if (free) {
+			p.sendOverlayMessage(Words.lit("Free spin · " + eu.explorerseden.nicecontrolcenter.players.Perks.freeSpins(p.getStringUUID()) + " left").withStyle(ChatFormatting.GOLD));
+			return;
+		}
 		p.sendOverlayMessage(Words.lit("−" + Points.shortAmount(ps, t.cost) + " · " + Points.amount(ps, PointsStore.balance(p.getStringUUID())) + " left").withStyle(ChatFormatting.GOLD));
 	}
 

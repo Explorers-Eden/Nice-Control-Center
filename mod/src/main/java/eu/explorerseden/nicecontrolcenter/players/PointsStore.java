@@ -242,6 +242,12 @@ public final class PointsStore {
 						List<Points.Change> h = a.history.subList(Math.max(0, a.history.size() - 5), a.history.size());
 						for (int i = h.size() - 1; i >= 0; i--) b.append("\n• ").append(h.get(i).amount > 0 ? "+" : "").append(h.get(i).amount).append(h.get(i).why.isEmpty() ? "" : " " + h.get(i).why);
 					}
+					String id = p.getStringUUID();
+					int spins = Perks.freeSpins(id);
+					if (spins > 0) b.append("\nFree slot spins: ").append(String.format(Locale.ROOT, "%,d", spins)).append(", used before your ").append(settings.name).append(".");
+					Perks.Holder h = Perks.holder(id);
+					Perks.Perk boost = h == null || !Perks.has(id, Perks.Kind.POINTSBOOST) ? null : h.perks.get(Perks.Kind.POINTSBOOST.name());
+					if (boost != null) b.append("\nBoost: games pay you ").append(Perks.levelText(Perks.Kind.POINTSBOOST, boost.level)).append(", ").append(Perks.human(boost.left)).append(boost.left == -1 ? "." : " left (only runs while you play).");
 					if (!settings.shops.isEmpty()) b.append("\nSpend them at the reward shops.");
 					ctx.getSource().sendSuccess(() -> Component.literal(b.toString()).withStyle(ChatFormatting.GOLD), false);
 					return (int) Math.min(Integer.MAX_VALUE, a == null ? 0 : a.balance);
@@ -275,11 +281,25 @@ public final class PointsStore {
 		return eu.explorerseden.nicecontrolcenter.claims.GameClaims.inGame(p) || eu.explorerseden.nicecontrolcenter.games.GameRuntime.inRun(p);
 	}
 
+	/** What a game pays with the player's points boost (the same without one, and for amounts taken away). */
+	public static long boosted(String uuid, long amount) {
+		return amount <= 0 ? amount : Math.round(amount * Perks.factor(uuid, Perks.Kind.POINTSBOOST));
+	}
+
+	/** " · ×2 boost" for the history and messages, or "" when nothing was added. */
+	public static String boostText(String uuid, long amount) {
+		if (boosted(uuid, amount) == amount) return "";
+		return " · " + Perks.levelText(Perks.Kind.POINTSBOOST, (int) Math.round(Perks.factor(uuid, Perks.Kind.POINTSBOOST) * 10)) + " boost";
+	}
+
 	private static int give(CommandContext<CommandSourceStack> ctx, String reason) throws CommandSyntaxException {
-		int amount = IntegerArgumentType.getInteger(ctx, "amount");
+		int base = IntegerArgumentType.getInteger(ctx, "amount");
+		boolean game = eu.explorerseden.nicecontrolcenter.log.ConsoleRunner.fromGame(ctx.getSource());
 		int done = 0;
 		for (NameAndId w : profiles(ctx)) {
-			long now = add(w.id().toString(), w.name(), amount, why(ctx, reason));
+			String id = w.id().toString();
+			long amount = game ? boosted(id, base) : base;
+			long now = add(id, w.name(), amount, why(ctx, reason) + (game ? boostText(id, base) : ""));
 			ServerPlayer online = ctx.getSource().getServer().getPlayerList().getPlayer(w.id());
 			// Only outside games: in one, its own score line would hide it anyway (game commands like "points give {player} {score}").
 			if (online != null && !playing(online)) online.sendOverlayMessage(Component.literal("+" + Points.shortAmount(settings, amount) + (reason.isBlank() ? "" : " · " + reason) + " (" + String.format(Locale.ROOT, "%,d", now) + ")").withStyle(ChatFormatting.GOLD));

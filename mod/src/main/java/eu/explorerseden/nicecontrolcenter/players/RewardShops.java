@@ -300,10 +300,7 @@ public final class RewardShops {
 		body.add(row(p, e, title));
 		List<String> gives = new ArrayList<>();
 		for (Points.Stack st : e.items) gives.add(st.count + " × " + st.item.name);
-		for (Rewards.Action a : e.actions) {
-			Rewards.ActionType t = Rewards.actionType(a.type);
-			gives.add(t == null ? a.type : t.label() + (a.amount != 0 ? " " + a.amount : "") + (a.seconds > 0 ? " (" + Perks.human(a.seconds * 1000) + ")" : "") + (a.target.isBlank() ? "" : " " + a.target));
-		}
+		for (Rewards.Action a : e.actions) gives.add(RewardActions.describe(a));
 		if (!gives.isEmpty()) body.add(text("You get: " + String.join(", ", gives) + (e.commands.isEmpty() ? "" : " and more"), ChatFormatting.AQUA));
 		long balance = PointsStore.balance(p.getStringUUID());
 		body.add(text("Price " + (e.price == 0 ? "free" : Points.amount(s, e.price)) + " · you have " + Points.amount(s, balance), balance >= e.price ? ChatFormatting.GOLD : ChatFormatting.RED));

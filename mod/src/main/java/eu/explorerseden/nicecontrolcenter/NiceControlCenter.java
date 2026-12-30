@@ -80,6 +80,7 @@ public class NiceControlCenter implements ModInitializer {
 		eu.explorerseden.nicecontrolcenter.rewards.RewardsControl.register();
 		eu.explorerseden.nicecontrolcenter.players.TempFly.register();
 		eu.explorerseden.nicecontrolcenter.players.Perks.register();
+		eu.explorerseden.nicecontrolcenter.players.JoinEffects.register();
 		eu.explorerseden.nicecontrolcenter.claims.GameClaims.register();
 		eu.explorerseden.nicecontrolcenter.games.GameRuntime.register();
 		eu.explorerseden.nicecontrolcenter.games.DungeonRuntime.register();
@@ -135,9 +136,11 @@ public class NiceControlCenter implements ModInitializer {
 			boolean first = eu.explorerseden.nicecontrolcenter.players.Seen.joined(server, player.getUUID());
 			if (first) eu.explorerseden.nicecontrolcenter.web.PanelBridge.firstJoin(server, player);
 			eu.explorerseden.nicecontrolcenter.rewards.RewardsControl.joined(server, player, first);
+			eu.explorerseden.nicecontrolcenter.players.JoinEffects.joined(player);
 		});
 		ServerLifecycleEvents.SERVER_STARTED.register(eu.explorerseden.nicecontrolcenter.players.Seen::load);
 		ServerPlayerEvents.LEAVE.register(player -> {
+			eu.explorerseden.nicecontrolcenter.players.JoinEffects.left(player);
 			eu.explorerseden.nicecontrolcenter.players.ClientInfo.forget(player.getUUID());
 			eu.explorerseden.nicecontrolcenter.players.Seen.left(player.getUUID());
 			eu.explorerseden.nicecontrolcenter.core.HardBorder.forget(player.getUUID());

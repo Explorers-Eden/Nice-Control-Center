@@ -321,6 +321,8 @@ with the lever on its side, the reel shelf on top of it, shelves behind and a tr
 - Pulling the lever takes the cost, flicks back at once (it powers nothing) and spins the three shelf slots, which
   stop one after the other; a win pays out with a chime and sparkles (a burst for 10× the cost or more). Anyone can
   pull the lever, also in claims; nobody can take the shelves' items or break the machine (admins in creative can).
+- **Free spins** (the reward "Free slot spins", or `/reward freespins <player> <n>`) work on any machine and are used
+  before points.
 
 ## Points and reward shops
 - Points come from Rewards rules (the reward "Points") or `/points give <player> <n> [reason]`; own games built
@@ -329,3 +331,9 @@ with the lever on its side, the reel shelf on top of it, shelves behind and a tr
   skin, lines and the rest under NPCs);
   hold an item, `/points shop item <shop> <price> <name>`. Skin, prices, limits, commands and other rewards:
   Rewards → Reward shops.
+- **Points boost** (the reward, or `/reward pointsboost <player> <multiplier> <time>`): what games, head hunts, dungeons
+  and Rogue Runs pay is multiplied, from their commands (`points give …`) and from Rewards rules a game sets off. Slot
+  wins, weekly prizes, shops and points given by an admin aren't. The time only runs while online and not AFK.
+- **Join and leave effects** (the reward, or `/reward joineffect <player> <effect> [days]`; without days for good):
+  players pick theirs with `/joineffect`.
+- `/points` shows a player's points, free spins and running boost.

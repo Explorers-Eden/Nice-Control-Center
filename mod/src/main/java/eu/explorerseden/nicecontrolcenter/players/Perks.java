@@ -43,7 +43,9 @@ public final class Perks {
 		BLOCKBOOST("Claim-block boost", Clock.ACTIVE, true),
 		BONDBOOST("Pet bond boost", Clock.ACTIVE, true),
 		TOOLCARE("Tool care", Clock.ACTIVE, false),
-		SPOTLIGHT("Market spotlight", Clock.LISTING, false);
+		SPOTLIGHT("Market spotlight", Clock.LISTING, false),
+		/** Only what games pay (see PointsStore.boosted). */
+		POINTSBOOST("Points boost", Clock.ACTIVE, true);
 
 		public final String label;
 		final Clock clock;
@@ -54,6 +56,11 @@ public final class Perks {
 			this.label = label;
 			this.clock = clock;
 			this.multiplier = multiplier;
+		}
+
+		/** The label as players read it (the points carry their own name). */
+		public String shown() {
+			return this == POINTSBOOST ? PointsStore.settings().name + " boost" : label;
 		}
 
 		public static Kind of(String id) {
@@ -95,6 +102,17 @@ public final class Perks {
 		public Map<Integer, Integer> coupons = new TreeMap<>();
 		/** The listing their spotlight is on (missing or gone: their newest listing). */
 		public String spotlightListing;
+		/** Pulls on slot machines that cost nothing. */
+		public int freeSpins;
+		/** Join and leave effects they own (Rewards.EFFECTS id) → until when (real time, ms; -1 = for good). */
+		public Map<String, Long> effects = new LinkedHashMap<>();
+		/** The effects they picked: an id, "off", or null when never picked. */
+		public String joinEffect;
+		public String leaveEffect;
+
+		boolean empty() {
+			return perks.isEmpty() && coupons.isEmpty() && freeSpins <= 0 && effects.isEmpty();
+		}
 	}
 
 	private static final Map<String, Holder> holders = new ConcurrentHashMap<>();
@@ -252,6 +270,92 @@ public final class Perks {
 		return true;
 	}
 
+	public static int freeSpins(String uuid) {
+		Holder h = holders.get(uuid);
+		return h == null ? 0 : Math.max(0, h.freeSpins);
+	}
+
+	/** Returns how many they have now. */
+	public static synchronized int addFreeSpins(String uuid, String name, int count) {
+		Holder h = holderFor(uuid, name);
+		h.freeSpins = (int) Math.min(1_000_000, Math.max(0, h.freeSpins) + (long) count);
+		changed();
+		return h.freeSpins;
+	}
+
+	/** Uses one free spin; false when there's none. */
+	public static synchronized boolean useFreeSpin(String uuid) {
+		Holder h = holders.get(uuid);
+		if (h == null || h.freeSpins <= 0) return false;
+		h.freeSpins--;
+		changed();
+		return true;
+	}
+
+	public static synchronized boolean takeFreeSpins(String uuid) {
+		Holder h = holders.get(uuid);
+		if (h == null || h.freeSpins <= 0) return false;
+		h.freeSpins = 0;
+		changed();
+		return true;
+	}
+
+	/** Whether they own the effect right now. */
+	public static boolean hasEffect(String uuid, String effect) {
+		Holder h = holders.get(uuid);
+		Long until = h == null || effect == null ? null : h.effects.get(effect);
+		return until != null && (until == -1 || until > System.currentTimeMillis());
+	}
+
+	/** Gives an effect for a time (ms, -1 = for good; added to what's left). A new one is put on by itself. Returns the time left now. */
+	public static synchronized long addEffect(String uuid, String name, String effect, long ms) {
+		boolean had = hasEffect(uuid, effect);
+		Holder h = holderFor(uuid, name);
+		long now = System.currentTimeMillis();
+		long until = ms == -1 || had && h.effects.get(effect) == -1 ? -1 : (had ? h.effects.get(effect) : now) + ms;
+		h.effects.put(effect, until);
+		if (!had) {
+			h.joinEffect = effect;
+			// The leave effect stays when they picked one (or Off).
+			if (h.leaveEffect == null || !h.leaveEffect.equals("off") && !hasEffect(uuid, h.leaveEffect)) h.leaveEffect = effect;
+		}
+		changed();
+		return until == -1 ? -1 : until - now;
+	}
+
+	/** Puts an effect they own on for joining or leaving ("off" = none); false when they don't have it. */
+	public static synchronized boolean chooseEffect(String uuid, boolean join, String effect) {
+		Holder h = holders.get(uuid);
+		if (h == null || !"off".equals(effect) && !hasEffect(uuid, effect)) return false;
+		if (join) h.joinEffect = effect;
+		else h.leaveEffect = effect;
+		changed();
+		return true;
+	}
+
+	public static synchronized boolean takeEffects(String uuid) {
+		Holder h = holders.get(uuid);
+		if (h == null || h.effects.isEmpty()) return false;
+		h.effects.clear();
+		h.joinEffect = null;
+		h.leaveEffect = null;
+		changed();
+		return true;
+	}
+
+	/** Drops effects whose time is over and returns their ids. */
+	public static synchronized List<String> dropOldEffects(String uuid) {
+		Holder h = holders.get(uuid);
+		if (h == null) return List.of();
+		List<String> gone = h.effects.keySet().stream().filter(e -> !hasEffect(uuid, e)).toList();
+		if (gone.isEmpty()) return gone;
+		h.effects.keySet().removeAll(gone);
+		if (gone.contains(h.joinEffect)) h.joinEffect = null;
+		if (gone.contains(h.leaveEffect)) h.leaveEffect = null;
+		changed();
+		return gone;
+	}
+
 	public static void changed() {
 		dirty = true;
 	}
@@ -292,12 +396,12 @@ public final class Perks {
 				if (perk.left <= 0) {
 					h.perks.remove(pe.getKey());
 					changed();
-					if (p != null) p.sendSystemMessage(Component.literal("Your " + k.label.toLowerCase(Locale.ROOT) + " has run out.").withStyle(ChatFormatting.YELLOW));
+					if (p != null) p.sendSystemMessage(Component.literal("Your " + (k == Kind.POINTSBOOST ? k.shown() : k.label.toLowerCase(Locale.ROOT)) + " has run out.").withStyle(ChatFormatting.YELLOW));
 					continue;
 				}
 				if (second && p != null && k.clock != Clock.REAL && k.clock != Clock.LISTING) {
 					long s = perk.left / 1000;
-					if (s == 60 || s == 10) p.sendOverlayMessage(Component.literal(k.label + ": " + s + " s left").withStyle(ChatFormatting.YELLOW));
+					if (s == 60 || s == 10) p.sendOverlayMessage(Component.literal(k.shown() + ": " + s + " s left").withStyle(ChatFormatting.YELLOW));
 				}
 			}
 		}
@@ -373,6 +477,8 @@ public final class Perks {
 				if (saved != null) saved.forEach((k, v) -> {
 					if (v.perks == null) v.perks = new LinkedHashMap<>();
 					if (v.coupons == null) v.coupons = new TreeMap<>();
+					if (v.effects == null) v.effects = new LinkedHashMap<>();
+					v.effects.values().removeIf(java.util.Objects::isNull);
 					// The own join message reward is gone (1.54.0).
 					v.perks.remove("JOINMESSAGE");
 					holders.put(k, v);
@@ -387,7 +493,7 @@ public final class Perks {
 		lastSave = System.currentTimeMillis();
 		dirty = false;
 		if (file == null) return;
-		holders.values().removeIf(h -> h.perks.isEmpty() && h.coupons.isEmpty());
+		holders.values().removeIf(Holder::empty);
 		try {
 			Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
 			Files.writeString(tmp, Json.GSON.toJson(holders), StandardCharsets.UTF_8);

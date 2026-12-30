@@ -75,6 +75,7 @@ final class PointsRoutes {
 			out.put("skins", skins);
 			// For the rewards' "other rewards" rows (same as in Rewards rules).
 			out.put("actions", eu.explorerseden.nicecontrolcenter.Rewards.ACTIONS);
+			out.put("effects", eu.explorerseden.nicecontrolcenter.Rewards.EFFECTS);
 			out.put("pets", Pets.read(serverDir.resolve("config").resolve(Pets.FILE)).pets.stream().map(p -> p.name).toList());
 			JsonElement live = null;
 			try {

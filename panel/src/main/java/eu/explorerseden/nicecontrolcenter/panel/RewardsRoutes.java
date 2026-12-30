@@ -30,7 +30,7 @@ final class RewardsRoutes {
 			var pets = eu.explorerseden.nicecontrolcenter.Pets.read(serverDir.resolve("config").resolve(eu.explorerseden.nicecontrolcenter.Pets.FILE)).pets.stream().map(p -> p.name).toList();
 			// The points' own name, for the "Points" reward's label.
 			var points = eu.explorerseden.nicecontrolcenter.Points.read(serverDir.resolve("config").resolve(eu.explorerseden.nicecontrolcenter.Points.FILE));
-			json(ctx, Map.of("settings", Rewards.read(file()), "triggers", Rewards.TRIGGERS, "actions", Rewards.ACTIONS, "pets", pets,
+			json(ctx, Map.of("settings", Rewards.read(file()), "triggers", Rewards.TRIGGERS, "actions", Rewards.ACTIONS, "effects", Rewards.EFFECTS, "pets", pets,
 					"pointsName", points.name, "pointsShort", points.abbreviation));
 		}));
 		routes.post("/api/rewards", guard(Permissions.SETTINGS_SERVER, (ctx, me) -> {

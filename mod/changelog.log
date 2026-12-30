@@ -1,4 +1,10 @@
 # Minecraft Version(s): 26.1–26.4
+## 1.123.0
+- Rewards: three new ones, for rules, reward shops and /reward
+- Join and leave effects (/reward joineffect <players> <effect> [days]): a burst of particles with a sound where the player appears or leaves, in 21 kinds (the ten races of Fabled Roots in their colours, Deep Blue, Waypoint, Enchanter, Gooey Treat, Big Catch, and Minecraft's own like Fireworks, Cherry Grove and Deep Dark), for good or for a number of real days. Players pick one for joining and one for leaving with /joineffect, with a preview; a new one is put on by itself. Not for spectators and invisible players, not when the server stops, and at most once a minute
+- Points boost (/reward pointsboost <players> <multiplier> <time>): games, head hunts, dungeons and Rogue Runs pay ×1.1 to ×5, from their commands and from Rewards rules a game sets off. Slot machine wins, weekly leaderboard prizes, shops and points an admin gives stay as they are. The time only runs while online and not AFK
+- Free slot spins (/reward freespins <players> <n>): the next pulls on any slot machine cost nothing; they're used before points, and machines that cost nothing don't use them up
+- /points also shows free spins and a running boost
 ## 1.122.0
 - NPCs: talking lines can show in chat, on the action bar and under the name, in any mix (as before unless changed: chat and under the name)
 - NPCs that walk find another way when they get stuck: after 4 seconds without getting on they go around the spot (and avoid it for 10 minutes), or step aside first when there's no other way; after the fourth try they're put on their next checkpoint. Hopping in front of something they couldn't get over counted as walking before, so such an NPC hopped there forever

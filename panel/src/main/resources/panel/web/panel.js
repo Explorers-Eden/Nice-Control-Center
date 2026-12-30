@@ -3421,7 +3421,8 @@
       po.live = !!d.live;
       po.skins = d.skins || {};
       po.pointsName = d.settings.name;
-      po.actions = (d.actions || []).map((t) => (t.id === 'points' ? { ...t, label: d.settings.name } : t));
+      po.actions = rwNamed(d.actions, d.settings.name);
+      po.effects = d.effects || [];
       po.pets = d.pets || [];
       try { po.npcs = (await api('api/npcs')).settings.npcs; } catch (e) { po.npcs = []; }
       po.dirty = false;
@@ -4311,23 +4312,30 @@
   const rwUnit = (sec) => RW_UNITS.slice().reverse().find(([, f]) => sec > 0 && sec % f === 0) || RW_UNITS[1];
   const RW_DEFAULT = { points: { amount: 10 }, fly: { seconds: 1800 }, claimblocks: { amount: 500 }, pet: {}, petslots: { amount: 1 }, listings: { amount: 2 }, coupons: { amount: 1, level: 3 },
     spotlight: { seconds: 86400 }, xp: { level: 2, seconds: 3600 }, haste: { level: 2, seconds: 3600 }, blockboost: { level: 2, seconds: 7200 },
-    bondboost: { level: 2, seconds: 7200 }, toolcare: { seconds: 3600 }, trophy: { target: '' } };
+    bondboost: { level: 2, seconds: 7200 }, toolcare: { seconds: 3600 }, trophy: { target: '' },
+    joineffect: { target: 'fireworks', seconds: 2592000 }, pointsboost: { level: 2, seconds: 1800 }, freespins: { amount: 5 } };
   const RW_ICONS = { points: 'bi-coin', fly: 'bi-feather', claimblocks: 'bi-bounding-box', pet: 'bi-emoji-smile', petslots: 'bi-people', listings: 'bi-shop', coupons: 'bi-ticket-perforated',
-    spotlight: 'bi-star', xp: 'bi-stars', haste: 'bi-lightning', blockboost: 'bi-graph-up-arrow', bondboost: 'bi-heart', toolcare: 'bi-tools', trophy: 'bi-trophy' };
+    spotlight: 'bi-star', xp: 'bi-stars', haste: 'bi-lightning', blockboost: 'bi-graph-up-arrow', bondboost: 'bi-heart', toolcare: 'bi-tools', trophy: 'bi-trophy',
+    joineffect: 'bi-magic', pointsboost: 'bi-rocket-takeoff', freespins: 'bi-dice-5' };
+  /** The points carry their own name, in "Points" and "Points boost". */
+  const rwNamed = (actions, name) => (actions || []).map((t) => (t.id === 'points' ? { ...t, label: name } : t.id === 'pointsboost' ? { ...t, label: t.label.replace(/^Points/, () => name) } : t));
 
   /** One "also give" row; src has the action types and pets, holder the attribute that tells the input handler whose it is. */
   function rwActionRow(a, ri, ai, src = rw, holder = `data-rule="${ri}"`) {
     const type = src.actions.find((x) => x.id === a.type) || { fields: '', label: a.type };
     const f = type.fields;
-    const amountLabel = { points: `${src.pointsName || 'Points'} (minus takes)`, claimblocks: 'Blocks (minus takes)', petslots: 'Extra pets (1–2)', listings: 'Extra slots', coupons: 'How many coupons' }[a.type] || 'Amount';
+    const amountLabel = { points: `${src.pointsName || 'Points'} (minus takes)`, claimblocks: 'Blocks (minus takes)', petslots: 'Extra pets (1–2)', listings: 'Extra slots', coupons: 'How many coupons', freespins: 'Free spins (1–1,000)' }[a.type] || 'Amount';
     const levelLabel = a.type === 'points' ? '+ per score (games)' : a.type === 'haste' ? 'Level (1–3)' : a.type === 'coupons' ? 'Each worth (currency items)' : 'Multiplier (×)';
-    const [unit, factor] = rwUnit(a.seconds);
+    // Real time, and 0 means for good.
+    const good = a.type === 'joineffect';
+    const [unit, factor] = good && !a.seconds ? RW_UNITS[3] : rwUnit(a.seconds);
     const fields = [
       f.includes('t') && a.type === 'trophy' ? `<label class="pn-field" style="min-width:260px"><span>Boss (empty: the one just beaten)</span><input type="text" list="pn-rw-bosses" data-a="${ai}" data-ak="target" value="${esc(a.target || '')}" placeholder="the boss just beaten" spellcheck="false"></label>`
+        : a.type === 'joineffect' ? `<label class="pn-field"><span>Effect</span><select data-a="${ai}" data-ak="target">${(src.effects || []).map((x) => `<option value="${esc(x.id)}" ${x.id === a.target ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>`
         : f.includes('t') ? `<label class="pn-field"><span>Pet</span><select data-a="${ai}" data-ak="target">${src.pets.map((n) => `<option ${n === a.target ? 'selected' : ''}>${esc(n)}</option>`).join('') || '<option value="">no pets yet</option>'}</select></label>` : '',
       f.includes('a') ? `<label class="pn-field"><span>${amountLabel}</span><input type="number" data-a="${ai}" data-ak="amount" value="${a.amount}"></label>` : '',
       f.includes('l') ? `<label class="pn-field"><span>${levelLabel}</span><input type="number" data-a="${ai}" data-ak="level" value="${a.level}" step="${a.type === 'coupons' || a.type === 'haste' ? 1 : 0.5}" min="${a.type === 'points' ? 0 : 1}"></label>` : '',
-      f.includes('s') ? `<label class="pn-field"><span>For how long</span><span class="pn-rw-time"><input type="number" data-a="${ai}" data-ak="time" value="${a.seconds / factor}" min="1"><select data-a="${ai}" data-ak="unit">${RW_UNITS.map(([u, , l]) => `<option value="${u}" ${u === unit ? 'selected' : ''}>${l}</option>`).join('')}</select></span></label>` : '',
+      f.includes('s') ? `<label class="pn-field"><span>${good ? 'For how long (real time, 0 = for good)' : 'For how long'}</span><span class="pn-rw-time"><input type="number" data-a="${ai}" data-ak="time" value="${a.seconds / factor}" min="${good ? 0 : 1}"><select data-a="${ai}" data-ak="unit">${RW_UNITS.map(([u, , l]) => `<option value="${u}" ${u === unit ? 'selected' : ''}>${l}</option>`).join('')}</select></span></label>` : '',
     ].join('');
     return `<div class="pn-rw-give" ${holder}>
       <span class="pn-rw-give-icon"><i class="bi ${RW_ICONS[a.type] || 'bi-gift'}"></i></span><b>${esc(type.label)}</b>
@@ -4360,7 +4368,8 @@
       rw.triggers = d.triggers;
       // The "Points" reward carries the points' own name.
       rw.pointsName = d.pointsName || 'Points';
-      rw.actions = (d.actions || []).map((t) => (t.id === 'points' ? { ...t, label: rw.pointsName } : t));
+      rw.actions = rwNamed(d.actions, rw.pointsName);
+      rw.effects = d.effects || [];
       rw.pets = d.pets || [];
       // Bosses for trophies (from the boss guide): the field's suggestions and the looks list.
       rw.bosses = await bossInfo();

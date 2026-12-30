@@ -253,6 +253,12 @@ public final class RewardsControl {
 		}
 	}
 
+	/** Whether the rule that's running was set off by playing a game (weekly leaderboard places don't count). */
+	public static boolean fromGame() {
+		Map<String, String> x = extra.get();
+		return x.containsKey("{game}") && !x.containsKey("{place}");
+	}
+
 	/**
 	 * A game run ended (gameFinished) or set a personal best (gameRecord): rules for that arena (value, empty = any)
 	 * whose number is met: at least that many jumps, or (timed games) within that many seconds; 0 = any.
@@ -409,6 +415,7 @@ public final class RewardsControl {
 	/** Runs commands as the server at the player, with the variables filled in. */
 	private static void run(MinecraftServer server, ServerPlayer p, List<String> commands, String value, String what) {
 		var source = server.createCommandSourceStack();
+		if (fromGame()) source = eu.explorerseden.nicecontrolcenter.log.ConsoleRunner.asGame(server, source);
 		if (p != null) source = source.withEntity(p).withPosition(p.position()).withRotation(p.getRotationVector()).withLevel(p.level());
 		for (String c : commands) {
 			String cmd = fill(server, c, p, value);
