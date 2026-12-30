@@ -103,6 +103,10 @@ public final class Npcs {
 		public int lineRadius = 8;
 		public int lineEverySeconds = 20;
 		public boolean clickLines = false;
+		/** Where its talking lines show: chat, the action bar, under its name (any of them together). */
+		public boolean linesChat = true;
+		public boolean linesActionBar = false;
+		public boolean linesTag = true;
 
 		/** Size: each time it's made it gets a random size between these (1 = a player's size). */
 		public double scaleMin = 1;

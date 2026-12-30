@@ -3066,7 +3066,9 @@
           ${field('On a right-click (one per line: <code>say: Hello {player}!</code>, <code>player: spawn</code>, or a command as the server)', `<textarea data-n="onClick" rows="3" placeholder="say: Welcome, {player}!&#10;give {player} minecraft:cookie">${esc(ncActionsText(n.onClick))}</textarea>`, true)}
           ${field('On a hit (same as above)', `<textarea data-n="onHit" rows="2" placeholder="say: Ouch!">${esc(ncActionsText(n.onHit))}</textarea>`, true)}
           ${sec('talk', 'chat-dots', `Talking`)}
-          ${field('Talking lines (one per line; shown under the name and in chat to players close by)', `<textarea data-n="lines" rows="3" placeholder="Nice weather today.&#10;Have you seen the fair?">${esc((n.lines || []).join('\n'))}</textarea>`, true)}
+          ${field('Talking lines (one per line; for players close by)', `<textarea data-n="lines" rows="3" placeholder="Nice weather today.&#10;Have you seen the fair?">${esc((n.lines || []).join('\n'))}</textarea>`, true)}
+          <div class="pn-field pn-field-wide"><span>Shown in</span><div class="pn-nc-where">${[['linesChat', 'Chat'], ['linesActionBar', 'Action bar'], ['linesTag', 'Line under the name']].map(([k, label]) => `<label class="np-check"><input type="checkbox" data-n="${k}" ${n[k] ? 'checked' : ''}> ${label}</label>`).join('')}</div>
+            <small class="pn-hint pn-warn" data-nc-nowhere ${n.linesChat || n.linesActionBar || n.linesTag ? 'hidden' : ''}><i class="bi bi-exclamation-triangle"></i> Nothing ticked: its lines don't show anywhere.</small></div>
           ${field('Lines', `<select data-n="clickLines" data-bool="1">${opt(false, n.clickLines, 'now and then to players close by')}${opt(true, n.clickLines, 'the next one on each right-click')}</select>`)}
           ${field('Close by (blocks)', num('lineRadius', 2, 32, 1, n.lineRadius))}
           ${field('About every (seconds)', num('lineEverySeconds', 5, 3600, 1, n.lineEverySeconds))}
@@ -3107,7 +3109,10 @@
     else if (t.dataset.n) {
       const k = t.dataset.n;
       if (t.type === 'number') n[k] = Number(t.value) || 0;
-      else if (t.dataset.bool) n[k] = t.value === 'true';
+      else if (t.type === 'checkbox') {
+        n[k] = t.checked;
+        card.querySelector('[data-nc-nowhere]').hidden = n.linesChat || n.linesActionBar || n.linesTag;
+      } else if (t.dataset.bool) n[k] = t.value === 'true';
       else if (k === 'onClick' || k === 'onHit') n[k] = ncActionsRead(t.value);
       else if (k === 'lines') n[k] = t.value.split('\n').map((x) => x.trim()).filter(Boolean);
       else n[k] = t.value;
@@ -3159,7 +3164,7 @@
     let name = 'npc';
     for (let k = 2; nc.settings.npcs.some((x) => x.name.toLowerCase() === name.toLowerCase()); k++) name = 'npc' + k;
     nc.settings.npcs.push({ id: '', name, title: name, description: '', skin: '', pose: 'standing', mainHand: 'right', equipment: [], spot: null, lookAtPlayers: true,
-      nameColor: '', path: [], pathMode: 'loop', walkSpeed: 0.25, scaleMin: 1, scaleMax: 1, lootTable: '', onClick: [], onHit: [], cooldownSeconds: 1, shop: '', lines: [], lineRadius: 8, lineEverySeconds: 20, clickLines: false, voice: '', voicePitch: 1, voiceVolume: 1,
+      nameColor: '', path: [], pathMode: 'loop', walkSpeed: 0.25, scaleMin: 1, scaleMax: 1, lootTable: '', onClick: [], onHit: [], cooldownSeconds: 1, shop: '', lines: [], lineRadius: 8, lineEverySeconds: 20, clickLines: false, linesChat: true, linesActionBar: false, linesTag: true, voice: '', voicePitch: 1, voiceVolume: 1,
       hostile: { health: 20, damage: 3, speed: 0.25, armor: 0, followRange: 32 } });
     const key = 'new' + (nc.settings.npcs.length - 1);
     ncOpen.add(key);

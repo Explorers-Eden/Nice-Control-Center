@@ -295,8 +295,10 @@ Panel: Community → NPCs; in game `/npc`.
 - Walking: `/npc path <name> add [seconds to wait]` at each checkpoint in order; `remove` (the last), `clear`.
   The panel picks how: round and round, back and forth, or to random checkpoints (a different one each time).
   With "looks at players" on, a walker looks at players near it while it waits at a checkpoint.
+  A walker that gets stuck (4 seconds without getting on) looks for another way, and after four tries it's put on its
+  next checkpoint.
 - Panel: actions on a right-click and on a hit (`say: Hello {player}!`, `player: spawn`, or a command as the server),
-  a reward shop, talking lines (now and then, or one per click), the hostile stats.
+  a reward shop, talking lines (now and then, or one per click; in chat, on the action bar and/or under the name), the hostile stats.
 - **Sounds:** pick a mob (e.g. `husk`) and the NPC uses its sounds: the idle sound now and then (also when it talks or is
   right-clicked), the hurt sound on a hit, the death sound when a hostile one dies, steps while walking; pitch 0.5–2 and
   volume in the panel. Empty = silent.

@@ -113,8 +113,12 @@ public final class NpcRuntime {
 		int dir = 1;
 		long waitUntil;
 		boolean waiting;
+		/** Where it was when it last got on, and when: less than a block from there for a while = stuck. */
 		Vec3 lastPos;
 		long lastMoveAt;
+		/** The block it was walking to, and how often it got stuck on the way to this checkpoint. */
+		BlockPos heading;
+		int stuck;
 		long lineAt;
 		long talkUntil;
 		/** The checkpoint it last stood at (its spot at first): where it goes back to after a fall. */
@@ -647,6 +651,7 @@ public final class NpcRuntime {
 			if (st.waiting) {
 				if (now < st.waitUntil) continue;
 				st.waiting = false;
+				st.lastPos = null;
 				advance(n, st);
 				continue;
 			}
@@ -658,6 +663,7 @@ public final class NpcRuntime {
 					|| d.getNavigation().isDone() && h2 < 9 && Math.abs(d.getY() - c.pos.y) < 3;
 			if (close) {
 				d.getNavigation().stop();
+				st.stuck = 0;
 				st.reached = c.pos;
 				st.waiting = true;
 				st.waitUntil = now + c.waitSeconds * 1000L;
@@ -667,27 +673,85 @@ public final class NpcRuntime {
 				continue;
 			}
 			Vec3 pos = d.position();
-			if (st.lastPos == null || pos.distanceToSqr(st.lastPos) > 0.25) {
+			// Only sideways counts: hopping at something it can't get over isn't getting on.
+			if (st.lastPos == null || pos.subtract(st.lastPos).horizontalDistanceSqr() > 1) {
 				st.lastPos = pos;
 				st.lastMoveAt = now;
 			}
 			long still = now - st.lastMoveAt;
-			if (d.getNavigation().isDone() || still > 5_000 && still % 5_000 < 300) {
-				d.getNavigation().setMaxVisitedNodesMultiplier(still > 5_000 ? 4f : 2f);
+			if (still > STUCK_MS) {
+				// No way can be found in mid-air (it hops at something): it stops and lands first.
+				if (!d.onGround() && !d.isInWater() && still < STUCK_MS + 3_000) {
+					d.getNavigation().stop();
+					continue;
+				}
+				// Four other ways didn't work either: put on the checkpoint it walks to.
+				if (++st.stuck > 4) {
+					st.stuck = 0;
+					rescue(st, c.pos);
+				} else {
+					otherWay(d, st, c.pos);
+					st.lastPos = pos;
+					st.lastMoveAt = now;
+				}
+				continue;
+			}
+			var way = d.getNavigation().getPath();
+			if (way != null) {
+				// The first one that isn't the block it's on (a new way starts there).
+				for (int i = way.getNextNodeIndex(); i < way.getNodeCount(); i++) {
+					BlockPos at = way.getNodePos(i);
+					if (at.getX() == d.getBlockX() && at.getZ() == d.getBlockZ()) continue;
+					st.heading = at;
+					break;
+				}
+			}
+			if (d.getNavigation().isDone()) {
+				d.getNavigation().setMaxVisitedNodesMultiplier(2f);
 				// Far checkpoints in steps of up to 12 blocks (vanilla pathfinding stops short on long ways), each step on
-				// ground it can stand on; standing still for a while: the checkpoint itself, any way that gets within 2.
+				// ground it can stand on.
 				double far = Math.sqrt(h2);
-				double k = still > 5_000 ? 1 : Math.min(1, 12 / Math.max(1, far));
+				double k = Math.min(1, 12 / Math.max(1, far));
 				double tx = d.getX() - dx * k, tz = d.getZ() - dz * k;
 				double ty = k >= 1 ? c.pos.y : ground(d.level(), tx, d.getY() + (c.pos.y - d.getY()) * k, tz);
-				boolean going = d.getNavigation().moveTo(tx, ty, tz, k >= 1 && still > 5_000 ? 2 : 1, 1.0);
+				boolean going = d.getNavigation().moveTo(tx, ty, tz, 1, 1.0);
 				if (!going && k < 1) d.getNavigation().moveTo(c.pos.x, c.pos.y, c.pos.z, 2, 1.0);
 			}
-			if (still > 15_000) {
-				// Truly stuck: put on the checkpoint it walks to.
-				rescue(st, c.pos);
+		}
+	}
+
+	/** Not a block further in this long: stuck (the slowest walker takes about 2.5 s for one). */
+	private static final long STUCK_MS = 4_000;
+
+	/**
+	 * A stuck walker takes another way: around the block it was heading for, all the way to the checkpoint. When there's
+	 * no such way it steps aside to a spot close by first and tries again from there.
+	 */
+	private static void otherWay(Mob d, Placed st, Games.Pos to) {
+		var nav = d.getNavigation();
+		nav.stop();
+		nav.setMaxVisitedNodesMultiplier(4f);
+		BlockPos here = d.blockPosition();
+		if (nav instanceof WalkerNavigation w && st.heading != null && (st.heading.getX() != here.getX() || st.heading.getZ() != here.getZ())
+				&& st.heading.distSqr(here) < 9) w.avoid(st.heading);
+		st.heading = null;
+		var way = nav.createPath(BlockPos.containing(to.x, to.y, to.z), 1);
+		if (way != null && way.canReach()) {
+			nav.moveTo(way, 1.0);
+			return;
+		}
+		for (int i = 0; i < 8; i++) {
+			double a = random.nextDouble() * Math.PI * 2, r = 3 + random.nextDouble() * 5;
+			double x = d.getX() + Math.cos(a) * r, z = d.getZ() + Math.sin(a) * r;
+			var aside = nav.createPath(BlockPos.containing(x, ground(d.level(), x, d.getY(), z), z), 0);
+			if (aside != null && aside.canReach() && aside.getNodeCount() > 1) {
+				nav.moveTo(aside, 1.0);
+				return;
 			}
 		}
+		// Shut in: maybe by what it avoids.
+		if (nav instanceof WalkerNavigation w) w.forget();
+		if (way != null) nav.moveTo(way, 1.0);
 	}
 
 	/** A height near y at x, z where a mob can stand (solid below, room for its head); y itself when there's none. */
@@ -733,6 +797,7 @@ public final class NpcRuntime {
 		((MobGoalsAccessor) m).nicecontrolcenter$goals().removeAllGoals(g -> true);
 		((MobGoalsAccessor) m).nicecontrolcenter$targets().removeAllGoals(g -> true);
 		m.setTarget(null);
+		((MobGoalsAccessor) m).nicecontrolcenter$navigation(new WalkerNavigation(m, m.level()));
 	}
 
 	// ---------------------------------------------------------------- puppets
@@ -1167,11 +1232,17 @@ public final class NpcRuntime {
 	}
 
 	private static void say(Npc n, Placed st, String line, List<ServerPlayer> to) {
-		for (ServerPlayer p : to) p.sendSystemMessage(chatName(n).append(Component.literal(line).withStyle(ChatFormatting.WHITE)));
+		for (ServerPlayer p : to) {
+			Component text = chatName(n).append(Component.literal(line).withStyle(ChatFormatting.WHITE));
+			if (n.linesChat) p.sendSystemMessage(text);
+			if (n.linesActionBar) p.sendOverlayMessage(text);
+		}
 		if (st.body != null && !st.body.isRemoved()) {
 			voice(n, st.body, "ambient");
-			describe(st.body, line);
-			st.talkUntil = System.currentTimeMillis() + 5_000;
+			if (n.linesTag) {
+				describe(st.body, line);
+				st.talkUntil = System.currentTimeMillis() + 5_000;
+			}
 		}
 	}
 
