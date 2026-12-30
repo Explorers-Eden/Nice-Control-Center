@@ -1,4 +1,6 @@
 # Minecraft Version(s): 26.1–26.4
+## 1.123.1
+- NPCs that look at players turn their body too: only the head turned before, all the way round to the back. The head now stays within a natural angle of the body, and they face their own direction again when nobody is close. Sitting, sleeping and swimming ones only turn their head, and don't try with someone behind them
 ## 1.123.0
 - Rewards: three new ones, for rules, reward shops and /reward
 - Join and leave effects (/reward joineffect <players> <effect> [days]): a burst of particles with a sound where the player appears or leaves, in 21 kinds (the ten races of Fabled Roots in their colours, Deep Blue, Waypoint, Enchanter, Gooey Treat, Big Catch, and Minecraft's own like Fireworks, Cherry Grove and Deep Dark), for good or for a number of real days. Players pick one for joining and one for leaving with /joineffect, with a preview; a new one is put on by itself. Not for spectators and invisible players, not when the server stops, and at most once a minute

@@ -39,6 +39,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.PermissionLevel;
 import me.lucko.fabric.api.permissions.v0.Permissions;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -123,9 +124,16 @@ public final class NpcRuntime {
 		long talkUntil;
 		/** The checkpoint it last stood at (its spot at first): where it goes back to after a fall. */
 		Games.Pos reached;
-		/** A walker's head as last shown (NaN = not yet): turned a bit each tick. */
-		float headYaw = Float.NaN;
+		/** Head and body as last shown, turned a bit each tick; turned = the entity they're for (a new one starts over). */
+		LivingEntity turned;
+		float headYaw;
 		float headPitch;
+		float bodyYaw;
+		/** The body follows the head right now. */
+		boolean following;
+		/** Which way the body is being turned (-1, 0, 1), and for how many more ticks clients are told so. */
+		int push;
+		int pushTicks;
 		int clickLine;
 	}
 
@@ -555,12 +563,12 @@ public final class NpcRuntime {
 		st.lastPos = null;
 	}
 
-	/** Standing NPCs stay put and unharmed, turning their head to the nearest player close by (like the shop NPCs did). */
+	/** Standing NPCs stay put and unharmed (looking at players: turnHeads). */
 	private static void guard() {
 		for (Map.Entry<String, Placed> en : placed.entrySet()) {
 			Placed st = en.getValue();
 			Npc n = settings.npc(en.getKey());
-			if (n == null || st.body == null || st.body.isRemoved() || !(st.body.level() instanceof ServerLevel level)) continue;
+			if (n == null || st.body == null || st.body.isRemoved() || !(st.body.level() instanceof ServerLevel)) continue;
 			LivingEntity e = st.body;
 			e.clearFire();
 			if (!e.getActiveEffects().isEmpty()) e.removeAllEffects();
@@ -568,34 +576,24 @@ public final class NpcRuntime {
 			boolean seated = e.getVehicle() != null && e.getVehicle().entityTags().contains(SEAT);
 			if (e.isPassenger() && !seated) e.stopRiding();
 			if (e.isVehicle()) e.ejectPassengers();
-			if (seated) {
-				e.setYBodyRot(n.spot == null ? e.getYRot() : n.spot.yaw);
-				if (n.lookAtPlayers) look(level, e);
-				continue;
-			}
-			// A walker's head: turnHeads().
-			if (n.walks()) continue;
+			// Head and body: turnHeads().
+			if (seated || n.walks()) continue;
 			if (n.spot != null && e.distanceToSqr(n.spot.x, n.spot.y, n.spot.z) > 0.01) {
 				e.teleportTo(n.spot.x, n.spot.y, n.spot.z);
 				e.setDeltaMovement(0, 0, 0);
-				e.setYRot(n.spot.yaw);
 			}
-			e.setYBodyRot(n.spot == null ? e.getYRot() : n.spot.yaw);
-			if (n.lookAtPlayers) look(level, e);
 		}
 	}
 
-	private static void look(ServerLevel level, LivingEntity e) {
-		var p = level.getNearestPlayer(e, 8);
-		if (p == null) return;
-		e.setYHeadRot(yawTo(e, p));
-		e.setXRot(pitchTo(e, p));
-	}
+	/** How far a head turns from its body, and how far off a player may be before the body turns along. */
+	private static final float HEAD_MAX = 60, BODY_FOLLOWS = 25;
+	/** Clients keep a body within this angle of the entity's own direction, and never turn it otherwise. */
+	private static final float CLIENT_BODY_MAX = 50;
 
 	/**
-	 * Walkers look at players close by while they wait at a checkpoint, and ahead again once they walk on. Every tick
-	 * and on the body, after it copied its driver: the driver's own AI turns its head back forward each tick, so a look
-	 * set on the driver only made the head bounce.
+	 * NPCs look at players close by, head and body, and ahead again when nobody's there; walkers only while they wait
+	 * at a checkpoint. Sitting, lying and swimming ones only turn their head, as far as a neck goes. Every tick and on
+	 * the body, after it copied its driver: a walker's driver turns its own head back forward each tick.
 	 */
 	private static void turnHeads() {
 		for (Map.Entry<String, Placed> en : placed.entrySet()) {
@@ -603,21 +601,61 @@ public final class NpcRuntime {
 			Npc n = settings.npc(en.getKey());
 			LivingEntity b = st.body;
 			Mob d = st.driver;
-			if (n == null || !n.walks() || !n.lookAtPlayers || b == null || b.isRemoved() || d == null || d.isRemoved() || !(b.level() instanceof ServerLevel level)) continue;
-			float yaw = d.getYHeadRot(), pitch = d.getXRot();
-			var p = st.waiting ? level.getNearestPlayer(b, 8) : null;
+			if (n == null || b == null || b.isRemoved() || !(b.level() instanceof ServerLevel level)) continue;
+			boolean walks = n.walks();
+			if (walks ? d == null || d.isRemoved() : n.spot == null) continue;
+			if (st.turned != b) {
+				st.turned = b;
+				// Clients who see it for the first time start with the body where the head is.
+				st.headYaw = st.bodyYaw = b.getYHeadRot();
+				st.headPitch = b.getXRot();
+				st.following = false;
+				st.push = st.pushTicks = 0;
+			}
+			float ahead = walks ? d.getYRot() : n.spot.yaw;
+			float yaw = walks ? d.getYHeadRot() : ahead, pitch = walks ? d.getXRot() : 0;
+			boolean walking = walks && !st.waiting;
+			var p = n.lookAtPlayers && !walking ? level.getNearestPlayer(b, 8) : null;
 			if (p != null) {
 				yaw = yawTo(b, p);
 				pitch = pitchTo(b, p);
 			}
-			if (Float.isNaN(st.headYaw)) {
-				st.headYaw = d.getYHeadRot();
-				st.headPitch = d.getXRot();
+			float before = st.bodyYaw;
+			if (walking) {
+				// Clients turn a walking body themselves.
+				st.bodyYaw = d.yBodyRot;
+				st.following = false;
+				st.push = st.pushTicks = 0;
+			} else if (n.sits() || !n.pose.equals("standing") && !n.pose.equals("crouching")) {
+				st.bodyYaw = ahead;
+				// Someone behind it: it doesn't try.
+				if (Math.abs(Mth.wrapDegrees(yaw - ahead)) > 100) {
+					yaw = ahead;
+					pitch = 0;
+				}
+			} else {
+				float off = Math.abs(Mth.wrapDegrees(yaw - st.bodyYaw));
+				if (p == null || off < 3) st.following = false;
+				else if (off > BODY_FOLLOWS) st.following = true;
+				st.bodyYaw = Mth.approachDegrees(st.bodyYaw, p == null ? ahead : st.following ? yaw : st.bodyYaw, 9);
 			}
-			st.headYaw = net.minecraft.util.Mth.approachDegrees(st.headYaw, yaw, 15);
-			st.headPitch = net.minecraft.util.Mth.approach(st.headPitch, pitch, 10);
-			b.setYHeadRot(st.headYaw);
+			st.headYaw = Mth.approachDegrees(st.headYaw, yaw, 15);
+			st.headYaw = st.bodyYaw + Math.clamp(Mth.wrapDegrees(st.headYaw - st.bodyYaw), -HEAD_MAX, HEAD_MAX);
+			st.headPitch = Mth.approach(st.headPitch, pitch, 10);
+			b.setYHeadRot(Mth.wrapDegrees(st.headYaw));
 			b.setXRot(st.headPitch);
+			b.setYBodyRot(st.bodyYaw);
+			if (walking) continue;
+			// Body turns aren't sent: the entity's own direction goes ahead of it by as much as clients allow, which
+			// drags the body along to exactly where it belongs. For a moment longer, as not every tick is sent.
+			float step = Mth.wrapDegrees(st.bodyYaw - before);
+			if (Math.abs(step) > 0.01f) {
+				st.push = step > 0 ? 1 : -1;
+				st.pushTicks = 10;
+			} else if (st.pushTicks > 0 && --st.pushTicks == 0) {
+				st.push = 0;
+			}
+			b.setYRot(Mth.wrapDegrees(st.bodyYaw + CLIENT_BODY_MAX * st.push));
 		}
 	}
 
