@@ -1,4 +1,7 @@
 # Minecraft Version(s): 26.1–26.4
+## 1.123.2
+- NPCs find out on their own whether a skin has slim or wide arms: links, hashes and many copied texture values don't say so, and slim skins then showed on the wide body. The skin's picture is looked at once and the result kept (nicecontrolcenter/skin-models.json); also for random skins and the shop NPC in Rogue Runs
+- Updates: on a hotfix like 26.4.1, a newer version that's only marked for 26.4 on Modrinth is found too, when it's well after the newest one marked for 26.4.1 and the mod's own file allows it. It always waits for approval in the dashboard, also with update_mode auto
 ## 1.123.1
 - NPCs that look at players turn their body too: only the head turned before, all the way round to the back. The head now stays within a natural angle of the body, and they face their own direction again when nobody is close. Sitting, sleeping and swimming ones only turn their head, and don't try with someone behind them
 ## 1.123.0

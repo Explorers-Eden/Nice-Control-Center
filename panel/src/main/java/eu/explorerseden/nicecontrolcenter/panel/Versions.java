@@ -74,6 +74,8 @@ public final class Versions {
 		public String needsMc;
 		/** That "minecraft" dependency of the installed file, from fabric.mod.json. */
 		transient List<String> mcDeps;
+		/** When the newest build tagged for the target came out (Modrinth), if there is one. */
+		transient java.time.Instant tagged;
 	}
 
 	public record HistoryEntry(long time, String from, String to, String by, String backup, String result) {
@@ -249,7 +251,9 @@ public final class Versions {
 					continue;
 				}
 				boolean same = file.getAsJsonObject("hashes").get("sha1").getAsString().equalsIgnoreCase(m.sha1);
-				if (same) {
+				m.tagged = published(next);
+				// Never back to an older version: the installed one can be newer without being tagged for this hotfix.
+				if (same || sameMc && !m.tagged.isAfter(published(now))) {
 					m.status = "ok";
 					m.action = "keep";
 				} else {
@@ -288,13 +292,14 @@ public final class Versions {
 
 	/**
 	 * Many mods tag their builds only with the minor version (26.4), which also runs on its hotfixes (26.4.1).
-	 * For a hotfix target, the mods with nothing tagged for it are looked up for the minor version, and that
-	 * build is offered when its fabric.mod.json allows the target; otherwise needsMc says what it allows.
+	 * For a hotfix target, the mods are looked up for the minor version too, and that build is offered when nothing
+	 * is tagged for the target or it's clearly newer than what is, and its fabric.mod.json allows the target;
+	 * otherwise needsMc says what it allows (when there's nothing else).
 	 */
 	private void minorFallback(List<ModCheck> mods, String targetMc) throws IOException, InterruptedException {
 		String minor = minorOf(targetMc);
 		if (minor == null) return;
-		List<ModCheck> missing = mods.stream().filter(m -> "missing".equals(m.status) && "mod".equals(m.kind) && m.source == null).toList();
+		List<ModCheck> missing = mods.stream().filter(m -> ("missing".equals(m.status) || m.tagged != null) && "mod".equals(m.kind) && m.source == null).toList();
 		if (missing.isEmpty()) return;
 		JsonObject query = new JsonObject();
 		JsonArray list = new JsonArray();
@@ -316,6 +321,8 @@ public final class Versions {
 			String sha1 = file.getAsJsonObject("hashes").get("sha1").getAsString();
 			String fileName = Path.of(file.get("filename").getAsString().replace('\\', '/')).getFileName().toString();
 			boolean same = sha1.equalsIgnoreCase(m.sha1);
+			// Separate builds for each come out together: only one well after the tagged one is a newer version.
+			if (m.tagged != null && published(next).isBefore(m.tagged.plus(NEWER_BUILD))) continue;
 			if (!same && (!fileName.endsWith(".jar") || fileName.startsWith("."))) continue;
 			List<String> deps;
 			try {
@@ -325,7 +332,7 @@ public final class Versions {
 				continue;
 			}
 			if (!McRange.allows(deps, targetMc)) {
-				m.needsMc = String.join(" or ", deps);
+				if (m.tagged == null) m.needsMc = String.join(" or ", deps);
 				continue;
 			}
 			m.builtFor = minor;
@@ -340,6 +347,18 @@ public final class Versions {
 				m.url = file.get("url").getAsString();
 				m.newSha1 = sha1;
 			}
+		}
+	}
+
+	/** How much later a build for the minor version has to be than the one tagged for the hotfix to count as newer. */
+	private static final Duration NEWER_BUILD = Duration.ofHours(6);
+
+	/** When a Modrinth version came out (the start of time when it doesn't say). */
+	private static java.time.Instant published(JsonObject version) {
+		try {
+			return java.time.Instant.parse(version.get("date_published").getAsString());
+		} catch (RuntimeException e) {
+			return java.time.Instant.EPOCH;
 		}
 	}
 

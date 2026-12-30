@@ -356,9 +356,16 @@ public final class NpcRuntime {
 
 	/** What the placed NPC looks like and where: made again when it changes. */
 	private static String looks(Npc n) {
-		return Integer.toHexString((n.skin + "|" + (Npcs.randomSkin(n.skin) ? pickedOf(n).texture() + "|" : "") + n.skinValue + "|" + n.nameColor + "|" + shown(n) + "|" + n.description + "|" + n.pose + "|" + n.mainHand + "|" + n.equipment + "|" + n.walks() + "|" + n.sits() + "|" + n.scaleMin + "|" + n.scaleMax + "|"
+		return Integer.toHexString((n.skin + "|" + (Npcs.randomSkin(n.skin) ? pickedOf(n).texture() + "|" : "") + n.skinValue + "|" + model(n) + n.nameColor + "|" + shown(n) + "|" + n.description + "|" + n.pose + "|" + n.mainHand + "|" + n.equipment + "|" + n.walks() + "|" + n.sits() + "|" + n.scaleMin + "|" + n.scaleMax + "|"
 				+ (n.spot == null ? "" : n.spot.dim + "|" + Math.round(n.spot.x * 2) + "|" + Math.round(n.spot.y * 2) + "|" + Math.round(n.spot.z * 2) + "|" + n.spot.yaw))
 				.hashCode());
+	}
+
+	/** Slim or wide arms once known (nothing while the skin's picture wasn't looked at): the NPC is made again with them. */
+	private static String model(Npc n) {
+		String texture = Npcs.randomSkin(n.skin) ? pickedOf(n).texture() : Npcs.pictureLink(n.skin) ? n.skin.equals(n.skinSource) ? n.skinValue : "" : Pets.texture(n.skin);
+		String model = texture == null || texture.isBlank() ? null : SkinModels.of(texture);
+		return model == null ? "" : model + "|";
 	}
 
 	/** Where an NPC goes: the player's spot, facing the way they look (to the nearest 45°). */
@@ -1033,6 +1040,9 @@ public final class NpcRuntime {
 		if (Npcs.randomSkin(n.skin)) {
 			// Hostiles: someone else each time one spawns.
 			List<PlayerSkin> pool = hostile ? playerSkins(level.getServer()) : List.of();
+			// Hostiles aren't made again later: the ones whose shape is known already (the others are looked up for next time).
+			List<PlayerSkin> ready = pool.stream().filter(t -> SkinModels.of(t.texture()) != null).toList();
+			if (!ready.isEmpty()) pool = ready;
 			profile = profile(hostile ? pool.isEmpty() ? "" : pool.get(random.nextInt(pool.size())).texture() : pickedOf(n).texture());
 		} else {
 			profile = profile(n);
@@ -1086,7 +1096,7 @@ public final class NpcRuntime {
 	/** The mannequin's profile: a picture link's uploaded skin, a player name (their skin), or a texture value. */
 	private static String profile(Npc n) {
 		if (Npcs.pictureLink(n.skin)) {
-			return !n.skinValue.isBlank() && n.skin.equals(n.skinSource) ? "{properties:[{name:\"textures\",value:\"" + n.skinValue + "\"}]}" : null;
+			return !n.skinValue.isBlank() && n.skin.equals(n.skinSource) ? "{properties:[{name:\"textures\",value:\"" + n.skinValue + "\"}]" + SkinModels.nbt(n.skinValue) + "}" : null;
 		}
 		return profile(n.skin);
 	}
@@ -1094,7 +1104,7 @@ public final class NpcRuntime {
 	private static String profile(String skin) {
 		if (skin == null || skin.isBlank()) return null;
 		String texture = Pets.texture(skin);
-		if (texture != null) return "{properties:[{name:\"textures\",value:\"" + texture + "\"}]}";
+		if (texture != null) return "{properties:[{name:\"textures\",value:\"" + texture + "\"}]" + SkinModels.nbt(texture) + "}";
 		if (skin.matches("[A-Za-z0-9_]{3,16}")) return "{name:\"" + skin + "\"}";
 		return null;
 	}

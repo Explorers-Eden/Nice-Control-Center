@@ -407,7 +407,7 @@ public final class RogueBoons {
 		nbt.append(",Invulnerable:1b,immovable:1b,NoGravity:1b,Silent:1b,CustomNameVisible:1b,PersistenceRequired:1b");
 		nbt.append(",CustomName:").append(Json.GSON.toJson(g.shopName));
 		nbt.append(",description:").append(Json.GSON.toJson("Run coins · right-click"));
-		if (texture != null) nbt.append(",profile:{properties:[{name:\"textures\",value:\"").append(texture).append("\"}]}");
+		if (texture != null) nbt.append(",profile:{properties:[{name:\"textures\",value:\"").append(texture).append("\"}]").append(eu.explorerseden.nicecontrolcenter.npcs.SkinModels.nbt(texture)).append("}");
 		nbt.append("}");
 		ConsoleRunner.quiet(server, String.format(Locale.ROOT, "execute in %s run summon minecraft:mannequin %.2f %d %.2f %s", Dungeons.ROGUE_DIMENSION, at.getX() + 0.5, at.getY(), at.getZ() + 0.5, nbt));
 	}

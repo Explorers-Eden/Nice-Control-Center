@@ -1,3 +1,6 @@
+## 1.105.1
+- Versions → Check the mods: on a hotfix like 26.4.1, a newer build that's only marked for 26.4 on Modrinth is offered too, also when an older one is marked for 26.4.1 (before, only when nothing was)
+- Versions → Check the mods: an installed version that's newer than the newest one marked for the server's Minecraft version is never "updated" back to that one
 ## 1.105.0
 - Rewards → Rules and Reward shops: join and leave effects (with an effect picker, 0 = for good), points boost for games, and free slot spins (needs mod 1.123.0)
 ## 1.104.0

@@ -71,6 +71,8 @@ public final class UpdateManager {
 		public String reason;
 		/** "url|sha512", "url|sha256:hex" or "url|size:bytes"; not sent to the dashboard. */
 		transient String download;
+		/** Only marked for the minor version (26.4 on a 26.4.1 server): never installed without approval. */
+		transient boolean minorBuild;
 	}
 
 	/** A file move to do at the next stop: install a downloaded update, or restore a backup. */
@@ -468,6 +470,11 @@ public final class UpdateManager {
 			if (!packShas.isEmpty()) {
 				latest.putAll(Sources.modrinthLatest(packShas, "datapack", gameVersion));
 			}
+			// On a hotfix (26.4.1) also what's marked for the minor version (26.4) only: many builds never get the hotfix's tag.
+			String minor = gameVersion.matches("\\d+\\.\\d+\\.\\d+") ? gameVersion.substring(0, gameVersion.lastIndexOf('.')) : null;
+			Map<String, JsonObject> latestMinor = new HashMap<>();
+			if (minor != null && !modShas.isEmpty()) latestMinor.putAll(Sources.modrinthLatest(modShas, "fabric", minor));
+			if (minor != null && !packShas.isEmpty()) latestMinor.putAll(Sources.modrinthLatest(packShas, "datapack", minor));
 			Set<String> projectIds = new HashSet<>();
 			current.values().forEach(v -> projectIds.add(v.get("project_id").getAsString()));
 			Map<String, JsonObject> projects = Sources.modrinthProjects(projectIds);
@@ -486,7 +493,7 @@ public final class UpdateManager {
 				String repo = config.update_github.get(item.id());
 				JsonObject now = current.get(item.sha1());
 				if (now != null) {
-					modrinthEntry(entry, item, now, latest.get(item.sha1()), projects, installedSlugs, config, gameVersion);
+					modrinthEntry(entry, item, now, latest.get(item.sha1()), latestMinor.get(item.sha1()), projects, installedSlugs, config, gameVersion);
 				} else if (repo != null) {
 					githubEntry(entry, item, repo, gameVersion);
 				} else {
@@ -524,7 +531,7 @@ public final class UpdateManager {
 		}
 	}
 
-	private static void modrinthEntry(Entry entry, Installed.Item item, JsonObject now, JsonObject newest, Map<String, JsonObject> projects,
+	private static void modrinthEntry(Entry entry, Installed.Item item, JsonObject now, JsonObject newest, JsonObject minorBuild, Map<String, JsonObject> projects,
 			Set<String> installedProjects, ControlCenterConfig config, String gameVersion) throws IOException {
 		String projectId = now.get("project_id").getAsString();
 		JsonObject project = projects.get(projectId);
@@ -543,6 +550,11 @@ public final class UpdateManager {
 					break;
 				}
 			}
+		}
+		if (newerMinorBuild(item, now, newest, minorBuild, config, gameVersion)) {
+			newest = minorBuild;
+			entry.minorBuild = true;
+			entry.reason = "Marked for Minecraft " + gameVersion.substring(0, gameVersion.lastIndexOf('.')) + ", not " + gameVersion + ": it needs your approval.";
 		}
 		if (newest == null || newest.get("id").getAsString().equals(now.get("id").getAsString())) {
 			entry.status = Status.UP_TO_DATE;
@@ -575,6 +587,57 @@ public final class UpdateManager {
 		}
 		entry.status = Status.AVAILABLE;
 		entry.download = file.get("url").getAsString() + "|" + file.getAsJsonObject("hashes").get("sha512").getAsString();
+	}
+
+	/**
+	 * Whether a build marked for the minor version only is a newer version that runs here: well after both the installed
+	 * one and the newest marked for this Minecraft (separate builds for each come out together), and its fabric.mod.json allows it.
+	 */
+	private static boolean newerMinorBuild(Installed.Item item, JsonObject now, JsonObject newest, JsonObject build, ControlCenterConfig config, String gameVersion) {
+		if (build == null || !config.update_channels.contains(str(build, "version_type"))) return false;
+		try {
+			java.time.Instant at = java.time.Instant.parse(str(build, "date_published"));
+			if (!at.isAfter(java.time.Instant.parse(str(now, "date_published")))) return false;
+			if (newest != null && at.isBefore(java.time.Instant.parse(str(newest, "date_published")).plus(java.time.Duration.ofHours(6)))) return false;
+			if (!item.kind().equals("mod")) return true;
+			String id = str(build, "id");
+			Boolean known = MINOR_BUILD_FITS.get(id);
+			if (known == null) MINOR_BUILD_FITS.put(id, known = allows(build, gameVersion));
+			return known;
+		} catch (IOException | RuntimeException e) {
+			NiceControlCenter.LOGGER.warn("Updates: couldn't check whether {} {} runs on {}: {}", item.name(), str(build, "version_number"), gameVersion, e.getMessage());
+			return false;
+		}
+	}
+
+	/** Modrinth version id → whether it allows this Minecraft version (needs its jar, so it's looked at once). */
+	private static final Map<String, Boolean> MINOR_BUILD_FITS = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/** Whether the "minecraft" dependency in the build's fabric.mod.json allows the version (none = yes). */
+	private static boolean allows(JsonObject build, String gameVersion) throws IOException {
+		JsonObject file = primaryFile(build.getAsJsonArray("files"));
+		if (file == null) return false;
+		Path jar = Files.createTempFile("ncc-update", ".jar");
+		try {
+			Sources.download(file.get("url").getAsString(), jar);
+			try (ZipFile zip = new ZipFile(jar.toFile())) {
+				var json = zip.getEntry("fabric.mod.json");
+				if (json == null) return false;
+				JsonObject root = com.google.gson.JsonParser.parseString(new String(zip.getInputStream(json).readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+				JsonElement needs = root.has("depends") && root.get("depends").isJsonObject() ? root.getAsJsonObject("depends").get("minecraft") : null;
+				if (needs == null) return true;
+				List<String> any = new ArrayList<>();
+				if (needs.isJsonArray()) needs.getAsJsonArray().forEach(e -> any.add(e.getAsString()));
+				else any.add(needs.getAsString());
+				var version = net.fabricmc.loader.api.Version.parse(gameVersion);
+				for (String range : any) if (net.fabricmc.loader.api.metadata.version.VersionPredicate.parse(range).test(version)) return true;
+				return false;
+			} catch (net.fabricmc.loader.api.VersionParsingException e) {
+				throw new IOException("its Minecraft version can't be read", e);
+			}
+		} finally {
+			Files.deleteIfExists(jar);
+		}
 	}
 
 	private static void githubEntry(Entry entry, Installed.Item item, String repo, String gameVersion) throws IOException {
@@ -769,13 +832,13 @@ public final class UpdateManager {
 				pending.oldVersion = entry.installedVersion;
 				pending.newVersion = entry.latestVersion;
 				pending.newVersionId = entry.latestVersionId;
-				pending.approved = "auto".equals(mode(config));
+				pending.approved = "auto".equals(mode(config)) && !entry.minorBuild;
 				synchronized (UpdateManager.class) {
 					state.pending.removeIf(p -> p.key.equals(entry.key) && p.type.equals("install"));
 					state.pending.add(pending);
 				}
 				entry.status = pending.approved ? Status.PENDING : Status.STAGED;
-				staged.add(entry.name + " " + entry.installedVersion + " → " + entry.latestVersion);
+				staged.add(entry.name + " " + entry.installedVersion + " → " + entry.latestVersion + (entry.minorBuild && "auto".equals(mode(config)) ? " (needs your approval)" : ""));
 			} catch (IOException | RuntimeException e) {
 				entry.status = Status.FAILED;
 				entry.reason = "Download or check failed: " + e.getMessage();
