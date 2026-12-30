@@ -1081,6 +1081,13 @@ body .pn-own-head select { -webkit-appearance: none; appearance: none; height: 3
 .pn-ps-entry { border: 1px solid var(--card-border); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
 .pn-ps-entry .pn-rw-head { margin-bottom: 8px; }
 .pn-ps-count { width: 72px; }
+/* Shops and their rewards fold each on their own (a reward sits inside a shop, so only direct children count). */
+.pn-ps-fold > .pn-rw-head { flex-wrap: wrap; row-gap: 6px; }
+.pn-ps-fold > .pn-rw-head .pn-rw-actions { margin-left: auto; }
+.pn-ps-fold:not(.ps-closed) > .pn-rw-head .pn-gm-chevron { transform: rotate(90deg); }
+.pn-ps-fold.ps-closed > :not(.pn-rw-head) { display: none; }
+.pn-ps-fold.ps-closed > .pn-rw-head { margin-bottom: 0; }
+.pn-sp-tools[hidden] { display: none; }
 .pn-po-plus { color: #5fd38d; font-weight: 700; }
 .pn-po-minus { color: #ff7b7b; font-weight: 700; }
 .pn-gm-setup li.done i { color: var(--ok, #4be07a); }

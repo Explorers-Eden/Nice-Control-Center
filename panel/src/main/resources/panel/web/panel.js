@@ -3336,6 +3336,22 @@
 
   const po = { settings: null, balances: { accounts: [], sold: {} }, live: false, skins: {}, actions: [], pets: [], dirty: false, removed: { shops: [], entries: [], npcs: [], items: [] } };
   const poNum = (n) => Number(n || 0).toLocaleString();
+  /** Open shops ('s' + id) and rewards ('e' + id), remembered in the browser; the rest show only their header. Unsaved ones (no id yet) are open unless closed by hand. */
+  const poOpen = new Set((() => { try { return JSON.parse(localStorage.getItem('pn-ps-open') || '[]'); } catch (e) { return []; } })());
+  const poShut = new WeakSet();
+  const poIsOpen = (kind, x) => (x.id ? poOpen.has(kind + x.id) : !poShut.has(x));
+  function poSetOpen(kind, x, open) {
+    if (!x.id) { if (open) poShut.delete(x); else poShut.add(x); return; }
+    if (open) poOpen.add(kind + x.id); else poOpen.delete(kind + x.id);
+    try { localStorage.setItem('pn-ps-open', JSON.stringify([...poOpen])); } catch (e) { /* private window */ }
+  }
+  /** Opens or closes a shop or reward card. */
+  function poFold(el, open) {
+    const shop = po.settings.shops[+el.closest('[data-shop]').dataset.shop];
+    const isEntry = el.dataset.entry !== undefined;
+    poSetOpen(isEntry ? 'e' : 's', isEntry ? shop.entries[+el.dataset.entry] : shop, open);
+    el.classList.toggle('ps-closed', !open);
+  }
 
   async function loadPoints(force) {
     if (po.dirty && po.settings && !force) { renderPoints(); return; }
@@ -3405,8 +3421,9 @@
       const spots = mine.length
         ? `<p>${mine.map((n) => `<a href="#npcs" class="np-chip"><i class="bi bi-person-badge"></i> ${esc(n.title || n.name)}</a>`).join(' ')} <span class="pn-hint">(set up under NPCs)</span></p>`
         : `<p class="pn-hint">No NPC opens it yet: <code>/points shop npc add ${esc(shop.name)}</code> where one should stand, or pick this shop on an NPC (NPCs page).</p>`;
-      return `<section class="np-card pn-ps-shop" data-shop="${si}">
-        <div class="pn-rw-head">
+      return `<section class="np-card pn-ps-shop pn-ps-fold${poIsOpen('s', shop) ? '' : ' ps-closed'}" data-shop="${si}">
+        <div class="pn-rw-head pn-gm-toggle" title="Open or close">
+          <i class="bi bi-chevron-right pn-gm-chevron"></i>
           <span class="pn-rw-give-icon">${face || '<i class="bi bi-shop-window"></i>'}</span>
           <b class="pn-gm-name">${esc(shop.title || shop.name || 'New shop')}</b><span class="np-chip">${(po.npcs || []).filter((n) => n.shop === shop.id).length} NPC${(po.npcs || []).filter((n) => n.shop === shop.id).length === 1 ? '' : 's'}</span><span class="np-chip">${shop.entries.length} reward${shop.entries.length === 1 ? '' : 's'}</span>
           <span class="pn-rw-actions"><button type="button" class="np-btn small danger" data-sact="delete" title="Remove the shop and its NPCs"><i class="bi bi-trash"></i></button></span>
@@ -3419,12 +3436,13 @@
           ${field('texture', 'Skin for new shop NPCs (textures.minecraft.net URL, its hash, or the base64 value)', `<span class="pn-gm-skin">${face}<input type="text" data-s="texture" value="${esc(shop.texture)}" placeholder="http://textures.minecraft.net/texture/…"></span>`, true)}
           <div class="pn-field pn-field-wide"><span>NPCs</span>${spots}</div>
         </div>
-        <h4 class="pn-ps-sub"><i class="bi bi-gift"></i> Rewards</h4>
+        <h4 class="pn-ps-sub"><i class="bi bi-gift"></i> Rewards${shop.entries.length > 1 ? `<span class="pn-sp-tools" data-dirty-ignore><button type="button" class="np-btn small" data-ps-all="open" title="Open all of this shop's rewards"><i class="bi bi-arrows-expand"></i></button><button type="button" class="np-btn small" data-ps-all="close" title="Close all of this shop's rewards"><i class="bi bi-arrows-collapse"></i></button></span>` : ''}</h4>
         ${shop.entries.map((e, ei) => poEntry(shop, e, ei)).join('') || '<p class="pn-hint">No rewards yet.</p>'}
         <button type="button" class="np-btn small" data-sact="addentry"><i class="bi bi-plus-lg"></i> Add a reward</button>
       </section>`;
     }).join('') || '<p class="np-empty">No reward shops yet. Stand where the NPC should be in game and type <code>/points shop create MyShop</code>, or make one here and place its NPCs later.</p>';
-    $('pn-ps-list').querySelectorAll('input, select, textarea, button').forEach((el) => { el.disabled = !edit; });
+    $('pn-ps-list').querySelectorAll('input, select, textarea, button:not([data-ps-all])').forEach((el) => { el.disabled = !edit; });
+    $('pn-ps-all').hidden = !s.shops.length;
     $('pn-ps-add').disabled = !edit;
     $('pn-ps-save').disabled = !edit;
   }
@@ -3439,8 +3457,8 @@
       : `<p class="pn-hint">None. Items come from the hand in game: <code>/points shop item ${esc(shop.name)} &lt;price&gt; &lt;name&gt;</code> makes a reward with what you hold.</p>`;
     const actions = (e.actions || []).map((a, ai) => rwActionRow(a, 0, ai, po, 'data-entry-action="1"')).join('');
     const add = `<select data-addentryaction="1"><option value="">+ Also give…</option>${po.actions.map((t) => `<option value="${esc(t.id)}">${esc(t.label)}</option>`).join('')}</select>`;
-    return `<div class="pn-ps-entry" data-entry="${ei}">
-      <div class="pn-rw-head"><span class="pn-rw-give-icon">${icon}</span><b>${esc(e.name || 'New reward')}</b><span class="np-chip gold">${esc(poShort(e.price))}</span>${sold ? `<span class="np-chip">bought ${poNum(sold)}×</span>` : ''}
+    return `<div class="pn-ps-entry pn-ps-fold${poIsOpen('e', e) ? '' : ' ps-closed'}" data-entry="${ei}">
+      <div class="pn-rw-head pn-gm-toggle" title="Open or close"><i class="bi bi-chevron-right pn-gm-chevron"></i><span class="pn-rw-give-icon">${icon}</span><b data-ps-name>${esc(e.name || 'New reward')}</b><span class="np-chip gold" data-ps-price>${esc(poShort(e.price))}</span>${sold ? `<span class="np-chip">bought ${poNum(sold)}×</span>` : ''}
         <span class="pn-rw-actions"><button type="button" class="np-btn small danger" data-sact="entryrm" title="Remove this reward"><i class="bi bi-x-lg"></i></button></span></div>
       <div class="pn-rw-grid">
         ${field('name', 'Name', `<input type="text" data-e="name" value="${esc(e.name)}" maxlength="64">`)}
@@ -3546,11 +3564,14 @@
       if (t.type === 'number') entry[k] = Number(t.value) || 0;
       else if (k === 'commands') entry[k] = t.value.split('\n').map((x) => x.trim()).filter(Boolean);
       else entry[k] = t.value;
+      if (k === 'name') box.querySelector('[data-ps-name]').textContent = entry.name || 'New reward';
+      if (k === 'price') box.querySelector('[data-ps-price]').textContent = poShort(entry.price);
       poChanged(false);
       return;
     }
     if (t.dataset.s) {
       shop[t.dataset.s] = t.dataset.bool ? t.value === 'true' : t.value;
+      card.querySelector('.pn-gm-name').textContent = shop.title || shop.name || 'New shop';
       poChanged(false);
     }
   }
@@ -3562,6 +3583,10 @@
     const shop = po.settings.shops[+card.dataset.shop];
     const box = e.target.closest('[data-entry]');
     const entry = box ? shop.entries[+box.dataset.entry] : null;
+    const all = e.target.closest('[data-ps-all]');
+    if (all) { card.querySelectorAll('[data-entry]').forEach((el) => poFold(el, all.dataset.psAll === 'open')); return; }
+    const head = e.target.closest('.pn-gm-toggle');
+    if (head && !e.target.closest('input, button, label, select, a')) { poFold(head.parentElement, head.parentElement.classList.contains('ps-closed')); return; }
     if (entry && e.target.closest('[data-ak]') && poEntryAction(e, entry)) return;
     const b = e.target.closest('[data-sact]');
     if (!b) return;
@@ -3588,13 +3613,31 @@
     poChanged(true);
   });
 
+  $('pn-ps-all').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ps-all]');
+    if (b) $('pn-ps-list').querySelectorAll('.pn-ps-fold').forEach((el) => poFold(el, b.dataset.psAll === 'open'));
+  });
+
   async function poSave(msgId) {
+    if (!po.settings) return;
+    // New shops and rewards get their id on saving: the open ones stay open, found again by where they are.
+    const fresh = [];
+    po.settings.shops.forEach((shop, si) => {
+      if (!shop.id && poIsOpen('s', shop)) fresh.push([si, -1, shop.name]);
+      shop.entries.forEach((x, ei) => { if (!x.id && poIsOpen('e', x)) fresh.push([si, ei, x.name]); });
+    });
     try {
       await api('api/points', { ...po.settings, removed: po.removed });
       po.dirty = false;
       po.removed = { shops: [], entries: [], npcs: [], items: [] };
       formMsg(msgId, serverRunning ? 'Saved. The server picks it up within a few seconds.' : 'Saved.', true);
-      loadPoints(true);
+      await loadPoints(true);
+      fresh.forEach(([si, ei, name]) => {
+        const shop = po.settings.shops[si];
+        const x = shop && (ei < 0 ? shop : shop.entries[ei]);
+        if (x && x.id && x.name.trim() === name.trim()) poSetOpen(ei < 0 ? 's' : 'e', x, true);
+      });
+      if (fresh.length && !po.dirty) renderShops();
     } catch (err) {
       formMsg(msgId, err.message, false);
     }
