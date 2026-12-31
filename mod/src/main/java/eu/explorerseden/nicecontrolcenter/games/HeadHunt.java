@@ -93,12 +93,6 @@ public final class HeadHunt {
 				find(p, a, key(level, pos));
 				return InteractionResult.SUCCESS;
 			}
-			// An admin placing a hunt's head: it joins the hunt once it's down.
-			String hunt = huntOf(p.getItemInHand(hand));
-			if (hunt != null) {
-				BlockPos at = level.getBlockState(pos).canBeReplaced() ? pos : pos.relative(hit.getDirection());
-				p.level().getServer().execute(() -> placed(p, hunt, at));
-			}
 			return InteractionResult.PASS;
 		});
 		PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, be) -> {
@@ -225,6 +219,13 @@ public final class HeadHunt {
 		if (st.isEmpty() || !st.is(Items.PLAYER_HEAD)) return null;
 		CustomData d = st.get(DataComponents.CUSTOM_DATA);
 		return d == null ? null : d.copyTag().getStringOr(TAG, null);
+	}
+
+	/** A block was just placed (PlacedBlockMixin): a hunt's head from headitem joins its hunt. */
+	public static void placed(net.minecraft.world.item.context.BlockPlaceContext ctx) {
+		if (!(ctx.getPlayer() instanceof ServerPlayer p)) return;
+		String hunt = huntOf(ctx.getItemInHand());
+		if (hunt != null) placed(p, hunt, ctx.getClickedPos());
 	}
 
 	private static void placed(ServerPlayer p, String huntId, BlockPos at) {

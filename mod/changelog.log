@@ -1,5 +1,6 @@
 # Minecraft Version(s): 26.1–26.4
 ## 1.124.0
+- Fix: head hunt heads from /game edit <name> headitem join the hunt when they're placed, as they should (also from the off hand); /game edit <name> head add was needed for each one
 - Dashboard → Players: a Rewards tab on the player card with everything they hold (flight time, boosts, join and leave effects, coupons, free spins, extra listing and pet slots) and how much is left. Each one can be extended or revoked, also while the player is offline; coupons by worth and effects one by one. The player is told when something is added
 ## 1.123.3
 - NPCs that walk go through every door that isn't in their way: doors placed sideways look open but count as closed in Minecraft, so NPCs took them for a wall (iron doors too). Now it's about where the door's panel is; a doorway that looks closed still stops them, and they take another way when there is one
