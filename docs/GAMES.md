@@ -328,8 +328,8 @@ with the lever on its side, the reel shelf on top of it, shelves behind and a tr
 - Points come from Rewards rules (the reward "Points") or `/points give <player> <n> [reason]`; own games built
   with command blocks use `/points give|take|check`. Name and abbreviation: Rewards → Points.
 - A shop: `/points shop create <name>` where its NPC stands; `/points shop npc add <shop>` for more (they're NPCs:
-  skin, lines and the rest under NPCs);
-  hold an item, `/points shop item <shop> <price> <name>`. Skin, prices, limits, commands and other rewards:
+  skin, lines and which shop they open are set under Community → NPCs);
+  hold an item, `/points shop item <shop> <price> <name>`. Prices, limits, icons, commands and other rewards:
   Rewards → Reward shops.
 - **Points boost** (the reward, or `/reward pointsboost <player> <multiplier> <time>`): what games, head hunts, dungeons
   and Rogue Runs pay is multiplied, from their commands (`points give …`) and from Rewards rules a game sets off. Slot

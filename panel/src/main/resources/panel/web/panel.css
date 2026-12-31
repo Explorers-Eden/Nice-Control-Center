@@ -839,6 +839,7 @@ body .pn-borders select { -webkit-appearance: none; appearance: none; padding-ri
   border: 1px solid rgba(var(--ink),.12); border-radius: 8px; padding: 0 8px; height: 34px; box-sizing: border-box; color-scheme: light dark; }
 .pn-ss-noicon { display: inline-block; width: 24px; height: 24px; flex: none; }
 .pn-ss-icon { vertical-align: middle; margin-right: 8px; image-rendering: pixelated; }
+.np-form-row > span:first-child:has(.pn-ss-icon) { flex-direction: row; align-items: center; gap: 0; }
 .pn-pt-edit.pn-pt-edit--retired .pn-pt-sale { display: none; }
 .pn-pt-pair { display: inline-flex; align-items: center; gap: 10px; }
 .pn-pt-pair input[type=number] { width: 110px; }
@@ -1078,9 +1079,10 @@ body .pn-own-head select { -webkit-appearance: none; appearance: none; height: 3
 .pn-gm-headface { image-rendering: pixelated; border-radius: 4px; flex: none; }
 .pn-ps-shop { margin-bottom: 16px; }
 .pn-ps-sub { margin: 18px 0 8px; font-size: var(--fs-md, 15px); display: flex; align-items: center; gap: 6px; }
-.pn-ps-entry { border: 1px solid var(--card-border); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
-.pn-ps-entry .pn-rw-head { margin-bottom: 8px; }
 .pn-ps-count { width: 72px; }
+.pn-ps-item { display: inline-flex; align-items: center; gap: 8px; }
+.pn-ps-item img, .pn-ps-shop .pn-mk-item img { image-rendering: pixelated; }
+.pn-ps-shop > .np-table-wrap { margin-top: 14px; }
 /* Shops and their rewards fold each on their own (a reward sits inside a shop, so only direct children count). */
 .pn-ps-fold > .pn-rw-head { flex-wrap: wrap; row-gap: 6px; }
 .pn-ps-fold > .pn-rw-head .pn-rw-actions { margin-left: auto; }

@@ -518,6 +518,12 @@
       c.classList.add('pn-help');
     });
   }
+  /** Another text for an explanation that may already be a "?". */
+  function setHelp(el, text) {
+    if (!el.classList.contains('pn-help')) { el.textContent = text; return; }
+    el.dataset.tip = text;
+    el.setAttribute('aria-label', text);
+  }
   helpify(document.body);
   new MutationObserver((list) => {
     for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1) helpify(n.matches && n.matches('.pn-comment') ? n.parentElement || n : n);
@@ -3392,22 +3398,17 @@
 
   // ── Points and reward shops ─────────────────────────────────────────────
 
-  const po = { settings: null, balances: { accounts: [], sold: {} }, live: false, skins: {}, actions: [], pets: [], dirty: false, removed: { shops: [], entries: [], npcs: [], items: [] } };
+  const po = { settings: null, balances: { accounts: [], sold: {} }, live: false, skins: {}, actions: [], pets: [], saved: null, icons: {}, itemIcons: {}, edit: null, dirty: false };
   const poNum = (n) => Number(n || 0).toLocaleString();
-  /** Open shops ('s' + id) and rewards ('e' + id), remembered in the browser; the rest show only their header. Unsaved ones (no id yet) are open unless closed by hand. */
+  /** Open shops ('s' + id), remembered in the browser; the rest show only their header. */
   const poOpen = new Set((() => { try { return JSON.parse(localStorage.getItem('pn-ps-open') || '[]'); } catch (e) { return []; } })());
-  const poShut = new WeakSet();
-  const poIsOpen = (kind, x) => (x.id ? poOpen.has(kind + x.id) : !poShut.has(x));
-  function poSetOpen(kind, x, open) {
-    if (!x.id) { if (open) poShut.delete(x); else poShut.add(x); return; }
-    if (open) poOpen.add(kind + x.id); else poOpen.delete(kind + x.id);
+  function poSetOpen(shop, open) {
+    if (open) poOpen.add('s' + shop.id); else poOpen.delete('s' + shop.id);
     try { localStorage.setItem('pn-ps-open', JSON.stringify([...poOpen])); } catch (e) { /* private window */ }
   }
-  /** Opens or closes a shop or reward card. */
+  /** Opens or closes a shop. */
   function poFold(el, open) {
-    const shop = po.settings.shops[+el.closest('[data-shop]').dataset.shop];
-    const isEntry = el.dataset.entry !== undefined;
-    poSetOpen(isEntry ? 'e' : 's', isEntry ? shop.entries[+el.dataset.entry] : shop, open);
+    poSetOpen(po.settings.shops[+el.dataset.shop], open);
     el.classList.toggle('ps-closed', !open);
   }
 
@@ -3416,7 +3417,9 @@
     try {
       const d = await api('api/points');
       po.settings = d.settings;
-      po.removed = { shops: [], entries: [], npcs: [], items: [] };
+      po.saved = JSON.parse(JSON.stringify(d.settings));
+      po.icons = d.icons || {};
+      po.itemIcons = d.itemIcons || {};
       po.balances = d.balances || { accounts: [], sold: {} };
       po.live = !!d.live;
       po.skins = d.skins || {};
@@ -3474,64 +3477,112 @@
     const edit = can('settings.server');
     const s = po.settings;
     $('pn-ps-list').innerHTML = s.shops.map((shop, si) => {
-      const face = po.skins[shop.id] ? `<img class="pn-gm-headface" src="info/heads/${esc(po.skins[shop.id])}" alt="" width="32" height="32">` : '';
-      const field = (k, label, html, wide) => `<label class="pn-field${wide ? ' pn-field-wide' : ''}"><span>${label}</span>${html}</label>`;
-      const mine = (po.npcs || []).filter((n) => n.shop === shop.id);
-      const spots = mine.length
-        ? `<p>${mine.map((n) => `<a href="#npcs" class="np-chip"><i class="bi bi-person-badge"></i> ${esc(n.title || n.name)}</a>`).join(' ')} <span class="pn-hint">(set up under NPCs)</span></p>`
-        : `<p class="pn-hint">No NPC opens it yet: <code>/points shop npc add ${esc(shop.name)}</code> where one should stand, or pick this shop on an NPC (NPCs page).</p>`;
-      return `<section class="np-card pn-ps-shop pn-ps-fold${poIsOpen('s', shop) ? '' : ' ps-closed'}" data-shop="${si}">
+      const npcs = (po.npcs || []).filter((n) => n.shop === shop.id);
+      const row = (label, tip, html) => `<label class="np-form-row"><span>${label}<small class="pn-comment">${tip}</small></span>${html}</label>`;
+      const rows = shop.entries.map((e, ei) => poRow(e, ei, edit)).join('');
+      return `<section class="np-card pn-ps-shop pn-ps-fold${poOpen.has('s' + shop.id) ? '' : ' ps-closed'}" data-shop="${si}">
         <div class="pn-rw-head pn-gm-toggle" title="Open or close">
           <i class="bi bi-chevron-right pn-gm-chevron"></i>
-          <span class="pn-rw-give-icon">${face || '<i class="bi bi-shop-window"></i>'}</span>
-          <b class="pn-gm-name">${esc(shop.title || shop.name || 'New shop')}</b><span class="np-chip">${(po.npcs || []).filter((n) => n.shop === shop.id).length} NPC${(po.npcs || []).filter((n) => n.shop === shop.id).length === 1 ? '' : 's'}</span><span class="np-chip">${shop.entries.length} reward${shop.entries.length === 1 ? '' : 's'}</span>
-          <span class="pn-rw-actions"><button type="button" class="np-btn small danger" data-sact="delete" title="Remove the shop and its NPCs"><i class="bi bi-trash"></i></button></span>
+          <span class="pn-rw-give-icon"><i class="bi bi-shop-window"></i></span>
+          <b class="pn-gm-name">${esc(shop.title || shop.name)}</b><span class="np-chip">${shop.entries.length} reward${shop.entries.length === 1 ? '' : 's'}</span><span class="np-chip" title="${esc(npcs.map((n) => n.title || n.name).join(', ') || 'Pick this shop on an NPC (Community → NPCs)')}">${npcs.length ? `${npcs.length} NPC${npcs.length === 1 ? '' : 's'}` : 'no NPC yet'}</span>
+          <span class="pn-rw-actions">${edit ? '<button type="button" class="np-btn small" data-sact="delete" title="Delete this shop"><i class="bi bi-trash"></i></button>' : ''}</span>
         </div>
-        <div class="pn-rw-grid">
-          ${field('name', 'Name (one word, for the commands)', `<input type="text" data-s="name" value="${esc(shop.name)}" maxlength="32">`)}
-          ${field('title', 'Shop name (top of its menu; new shop NPCs take it too)', `<input type="text" data-s="title" value="${esc(shop.title)}" maxlength="64" placeholder="${esc(shop.name)}">`)}
-          ${field('lookAtPlayers', 'NPCs look at players', `<select data-s="lookAtPlayers" data-bool="1"><option value="true" ${shop.lookAtPlayers ? 'selected' : ''}>yes</option><option value="false" ${shop.lookAtPlayers ? '' : 'selected'}>no</option></select>`)}
-          ${field('greeting', 'Greeting on top of the shop', `<input type="text" data-s="greeting" value="${esc(shop.greeting)}" maxlength="300" placeholder="Spend your points on something nice!">`, true)}
-          ${field('texture', 'Skin for new shop NPCs (textures.minecraft.net URL, its hash, or the base64 value)', `<span class="pn-gm-skin">${face}<input type="text" data-s="texture" value="${esc(shop.texture)}" placeholder="http://textures.minecraft.net/texture/…"></span>`, true)}
-          <div class="pn-field pn-field-wide"><span>NPCs</span>${spots}</div>
+        <div class="np-form-grid">
+          ${row('Shop name', 'On top of its menu', `<input type="text" data-s="title" value="${esc(shop.title)}" maxlength="64" placeholder="${esc(shop.name)}" ${edit ? '' : 'disabled'}>`)}
+          ${row('Command name', 'One word, for the /points shop commands', `<input type="text" data-s="name" value="${esc(shop.name)}" maxlength="32" ${edit ? '' : 'disabled'}>`)}
+          ${row('Greeting', 'A line on top of the menu', `<input type="text" data-s="greeting" value="${esc(shop.greeting)}" maxlength="300" placeholder="Spend your points on something nice!" ${edit ? '' : 'disabled'}>`)}
         </div>
-        <h4 class="pn-ps-sub"><i class="bi bi-gift"></i> Rewards${shop.entries.length > 1 ? `<span class="pn-sp-tools" data-dirty-ignore><button type="button" class="np-btn small" data-ps-all="open" title="Open all of this shop's rewards"><i class="bi bi-arrows-expand"></i></button><button type="button" class="np-btn small" data-ps-all="close" title="Close all of this shop's rewards"><i class="bi bi-arrows-collapse"></i></button></span>` : ''}</h4>
-        ${shop.entries.map((e, ei) => poEntry(shop, e, ei)).join('') || '<p class="pn-hint">No rewards yet.</p>'}
-        <button type="button" class="np-btn small" data-sact="addentry"><i class="bi bi-plus-lg"></i> Add a reward</button>
+        <div class="np-table-wrap"><table class="np-table pn-cl-table">${rows ? `<thead><tr><th>Reward</th><th>Gives</th><th>Price</th><th>Per player</th><th>In all</th><th>Bought</th><th></th></tr></thead><tbody>${rows}</tbody>`
+          : '<tbody><tr><td class="pn-hint">No rewards yet. Add one below.</td></tr></tbody>'}</table></div>
+        <div class="np-form-actions">${edit ? '<button type="button" class="np-btn small" data-sact="addentry"><i class="bi bi-plus-lg"></i> Add reward</button>' : ''}<span class="np-form-msg ok">${po.note && po.note.shop === shop.id ? esc(po.note.text) : ''}</span></div>
+        ${edit && po.edit && po.edit.shop === shop.id ? poEditor(shop, po.edit.draft) : ''}
       </section>`;
-    }).join('') || '<p class="np-empty">No reward shops yet. Stand where the NPC should be in game and type <code>/points shop create MyShop</code>, or make one here and place its NPCs later.</p>';
-    $('pn-ps-list').querySelectorAll('input, select, textarea, button:not([data-ps-all])').forEach((el) => { el.disabled = !edit; });
-    $('pn-ps-all').hidden = !s.shops.length;
+    }).join('') || '<p class="np-empty">No reward shops yet.</p>';
+    $('pn-ps-all').hidden = s.shops.length < 2;
     $('pn-ps-add').disabled = !edit;
     $('pn-ps-save').disabled = !edit;
   }
 
-  function poEntry(shop, e, ei) {
-    const sold = (po.balances.sold || {})[e.id] || 0;
-    const icon = po.skins[e.id] ? `<img class="pn-gm-headface" src="info/heads/${esc(po.skins[e.id])}" alt="" width="24" height="24">` : '<i class="bi bi-gift"></i>';
-    const field = (k, label, html, wide) => `<label class="pn-field${wide ? ' pn-field-wide' : ''}"><span>${label}</span>${html}</label>`;
-    const num = (k, min, max) => `<input type="number" data-e="${k}" value="${e[k]}" min="${min}" max="${max}">`;
+  const poPic = (src) => (src ? `<img src="${esc(src)}" alt="" width="24" height="24">` : '<span class="pn-ss-noicon"></span>');
+  /** A reward in its shop's table. */
+  function poRow(e, ei, edit) {
+    const icon = po.skins[e.id] ? 'info/heads/' + po.skins[e.id] : po.icons[e.id] ? 'info/items/' + po.icons[e.id] : '';
+    const gives = [...e.items.map((st) => `${poNum(st.count)} × ${mcHtml(st.item.name)}`),
+      ...(e.actions || []).map((a) => esc((po.actions.find((t) => t.id === a.type) || { label: a.type }).label)),
+      ...((e.commands || []).length ? [`${e.commands.length} command${e.commands.length === 1 ? '' : 's'}`] : [])];
+    return `<tr><td><div class="pn-mk-item">${poPic(icon)}<span>${esc(e.name)}<small class="pn-hint">${esc(e.description || '')}</small></span></div></td>
+      <td>${gives.join('<br>')}</td><td>${e.price ? esc(poShort(e.price)) : 'free'}</td><td>${e.perPlayer ? poNum(e.perPlayer) : 'no limit'}</td><td>${e.stock ? poNum(e.stock) : 'no limit'}</td><td>${poNum((po.balances.sold || {})[e.id])}</td>
+      <td>${edit ? `<button type="button" class="np-btn small" data-sact="entryedit" data-i="${ei}"><i class="bi bi-pencil"></i> Edit</button>
+        <button type="button" class="np-btn small" data-sact="entryrm" data-i="${ei}" title="Delete this reward"><i class="bi bi-trash"></i></button>` : ''}</td></tr>`;
+  }
+
+  /** The form under the table for a new reward or the one being edited (kept in po.edit.draft while typing). */
+  function poEditor(shop, e) {
+    const isHead = poIsHead(e.icon);
+    const head = isHead && po.edit.head;
+    const pic = head ? head : `info/itemicon/${encodeURIComponent(e.icon.trim().toLowerCase() || 'minecraft:chest')}`;
+    const row = (label, tip, html) => `<label class="np-form-row"><span>${label}${tip ? `<small class="pn-comment">${tip}</small>` : ''}</span>${html}</label>`;
+    const limit = (k, label, tip) => `<div class="np-form-row"><span>${label}<small class="pn-comment">${tip}</small></span><span class="pn-pt-pair"><input type="number" name="${k}" min="1" max="1000000" placeholder="amount" value="${e[k] || 1}" ${e[k] ? '' : 'disabled'}><label class="np-switch"><input type="checkbox" name="${k}Free" ${e[k] ? '' : 'checked'}><span></span></label></span></div>`;
     const items = e.items.length
-      ? `<ul class="pn-gm-heads">${e.items.map((st, ii) => `<li><span><input type="number" class="pn-ps-count" data-ik="${ii}" value="${st.count}" min="1" max="6400"> × ${esc(st.item.name)}</span><button type="button" class="np-btn small danger" data-sact="itemrm" data-i="${ii}" title="Remove this item"><i class="bi bi-x-lg"></i></button></li>`).join('')}</ul>`
-      : `<p class="pn-hint">None. Items come from the hand in game: <code>/points shop item ${esc(shop.name)} &lt;price&gt; &lt;name&gt;</code> makes a reward with what you hold.</p>`;
-    const actions = (e.actions || []).map((a, ai) => rwActionRow(a, 0, ai, po, 'data-entry-action="1"')).join('');
-    const add = `<select data-addentryaction="1"><option value="">+ Also give…</option>${po.actions.map((t) => `<option value="${esc(t.id)}">${esc(t.label)}</option>`).join('')}</select>`;
-    return `<div class="pn-ps-entry pn-ps-fold${poIsOpen('e', e) ? '' : ' ps-closed'}" data-entry="${ei}">
-      <div class="pn-rw-head pn-gm-toggle" title="Open or close"><i class="bi bi-chevron-right pn-gm-chevron"></i><span class="pn-rw-give-icon">${icon}</span><b data-ps-name>${esc(e.name || 'New reward')}</b><span class="np-chip gold" data-ps-price>${esc(poShort(e.price))}</span>${sold ? `<span class="np-chip">bought ${poNum(sold)}×</span>` : ''}
-        <span class="pn-rw-actions"><button type="button" class="np-btn small danger" data-sact="entryrm" title="Remove this reward"><i class="bi bi-x-lg"></i></button></span></div>
-      <div class="pn-rw-grid">
-        ${field('name', 'Name', `<input type="text" data-e="name" value="${esc(e.name)}" maxlength="64">`)}
-        ${field('price', 'Price', num('price', 0, 1000000000))}
-        ${field('perPlayer', 'Times per player (0 = no limit)', num('perPlayer', 0, 1000000))}
-        ${field('stock', 'Times in all (0 = no limit)', num('stock', 0, 1000000))}
-        ${field('description', 'Description', `<input type="text" data-e="description" value="${esc(e.description)}" maxlength="300">`, true)}
-        ${field('icon', 'Icon item', `<input type="text" data-e="icon" value="${esc(e.icon)}" placeholder="minecraft:chest">`)}
-        ${field('iconTexture', 'Or a head as icon (skin URL or value)', `<input type="text" data-e="iconTexture" value="${esc(e.iconTexture)}" placeholder="optional">`, true)}
-        <div class="pn-field pn-field-wide"><span>Items it gives</span>${items}</div>
-        <label class="pn-field pn-field-wide"><span>Commands it runs ({player}, {uuid}), one per line, without /</span><textarea data-e="commands" rows="2" spellcheck="false" placeholder="effect give {player} minecraft:speed 600 1">${esc((e.commands || []).join('\n'))}</textarea></label>
-        <div class="pn-field pn-field-wide"><span>Other rewards</span>${actions}${add}</div>
+      ? `<ul class="pn-gm-heads">${e.items.map((st, ii) => `<li><span class="pn-ps-item">${poPic(st.icon ? 'info/items/' + st.icon : '')}<input type="number" class="pn-ps-count" data-ik="${ii}" value="${st.count}" min="1" max="6400"> × ${mcHtml(st.item.name)}</span><button type="button" class="np-btn small" data-sact="itemrm" data-i="${ii}" title="Remove this item"><i class="bi bi-x-lg"></i></button></li>`).join('')}</ul>`
+      : `<p class="pn-hint">None. Hold the item in game: <code>/points shop item ${esc(shop.name)} &lt;price&gt; &lt;name&gt;</code> makes a reward with it.</p>`;
+    return `<form class="pn-pt-edit" data-ps-edit data-dirty-ignore autocomplete="off" novalidate>
+      <h4>${e.id ? 'Edit ' + esc(po.edit.was) : 'Add a reward'}</h4>
+      <label class="pn-field"><span>Name</span><input type="text" name="name" maxlength="64" value="${esc(e.name)}" placeholder="Starter kit"></label>
+      <label class="pn-field"><span>Description (optional; players see it in the shop)</span><input type="text" name="description" maxlength="300" value="${esc(e.description)}" placeholder="What the player gets"></label>
+      <div class="pn-field"><span>Items</span>${items}</div>
+      <label class="pn-field"><span>Commands (one per line, without the slash; {player} and {uuid} are the buyer)</span><textarea name="commands" rows="3" spellcheck="false" placeholder="give {player} minecraft:bread 16">${esc((e.commands || []).join('\n'))}</textarea></label>
+      <div class="pn-field"><span>Other rewards</span>${(e.actions || []).map((a, ai) => rwActionRow(a, 0, ai, po, 'data-entry-action="1"')).join('')}
+        <select data-addentryaction="1"><option value="">+ Also give…</option>${po.actions.map((t) => `<option value="${esc(t.id)}">${esc(t.label)}</option>`).join('')}</select></div>
+      <div class="np-form-grid">
+        ${row('Price', `In ${esc(po.settings.name.trim())}; 0 makes it free`, `<input type="number" name="price" min="0" max="1000000000" value="${e.price}">`)}
+        ${row(`<img class="pn-ss-icon" src="${esc(pic)}" alt="" width="24" height="24">Icon (item id)`, '', `<input type="text" name="icon" value="${esc(e.icon)}" placeholder="minecraft:chest" spellcheck="false">`)}
+        <label class="np-form-row pn-ss-head" ${isHead ? '' : 'hidden'}><span>Head texture<small class="pn-comment">Optional: "Value" from minecraft-heads.com or a textures.minecraft.net link</small></span><input type="text" name="iconTexture" value="${esc(e.iconTexture)}" placeholder="eyJ0ZXh0dXJlcyI6…" spellcheck="false"></label>
+        ${limit('perPlayer', 'No limit per player', 'Off: each player can buy only this many')}
+        ${limit('stock', 'No limit on how many', 'Off: only this many can be bought in all')}
       </div>
-    </div>`;
+      <div class="np-form-actions">
+        <button type="submit" class="np-btn primary">${e.id ? '<i class="bi bi-check2"></i> Save reward' : '<i class="bi bi-plus-lg"></i> Add reward'}</button>
+        <button type="button" class="np-btn" data-sact="editcancel">Cancel</button>
+        <span class="np-form-msg" id="pn-ps-edit-msg"></span>
+      </div>
+    </form>`;
+  }
+
+  const poIsHead = (icon) => /^(minecraft:)?player_head$/.test(icon.trim().toLowerCase());
+  /** Opens the form for a reward (null = a new one). */
+  function poEditOpen(shop, entry) {
+    const draft = entry ? JSON.parse(JSON.stringify(entry))
+      : { id: '', name: '', description: '', icon: 'minecraft:chest', iconTexture: '', price: 10, perPlayer: 0, stock: 0, items: [], commands: [], actions: [] };
+    draft.items.forEach((st, i) => { st.icon = ((po.itemIcons || {})[draft.id] || [])[i] || ''; });
+    // A head texture wins over the item in game, so its icon is a head.
+    if (draft.iconTexture && !poIsHead(draft.icon)) draft.icon = 'minecraft:player_head';
+    po.edit = { shop: shop.id, draft, was: draft.name, head: po.skins[draft.id] ? 'info/heads/' + po.skins[draft.id] : '' };
+    po.note = null;
+    renderShops();
+    const f = $('pn-ps-list').querySelector('[data-ps-edit]');
+    f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (!entry) f.elements.name.focus({ preventScroll: true });
+  }
+
+  /**
+   * Saves one change to the shops right away, like the server shop's listings. It's made to what was last loaded, so
+   * unsaved shop names or points settings aren't saved along with it; they stay on the page.
+   */
+  async function poSaveNow(change, removed) {
+    const next = JSON.parse(JSON.stringify(po.saved));
+    change(next);
+    await api('api/points', { ...next, removed: { shops: [], entries: [], npcs: [], items: [], ...removed } });
+    const mine = po.dirty ? po.settings : null;
+    await loadPoints(true);
+    if (!mine) return;
+    for (const k of ['name', 'singular', 'abbreviation', 'enabled']) po.settings[k] = mine[k];
+    for (const shop of po.settings.shops) {
+      const old = mine.shops.find((x) => x.id === shop.id);
+      if (old) for (const k of ['name', 'title', 'greeting']) shop[k] = old[k];
+    }
+    po.dirty = true;
+    renderPoints();
   }
 
   function poChanged(rerender) {
@@ -3569,11 +3620,18 @@
   $('pn-po-give').addEventListener('click', () => poAdjust(1));
   $('pn-po-take').addEventListener('click', () => poAdjust(-1));
 
-  $('pn-ps-add').addEventListener('click', () => {
+  $('pn-ps-add').addEventListener('click', async () => {
     const name = (prompt('One-word name for the new shop (used in /points shop … commands):') || '').trim();
     if (!name) return;
-    po.settings.shops.push({ id: '', name, title: '', texture: '', greeting: '', lookAtPlayers: true, npcs: [], entries: [] });
-    poChanged(true);
+    try {
+      const before = new Set(po.saved.shops.map((x) => x.id));
+      await poSaveNow((s) => s.shops.push({ id: '', name, title: '', texture: '', greeting: '', lookAtPlayers: true, npcs: [], entries: [] }));
+      const made = po.settings.shops.find((x) => !before.has(x.id) && x.name === name);
+      if (made) { poSetOpen(made, true); renderShops(); }
+      formMsg('pn-ps-note', 'Added. Pick it on an NPC so players can open it.', true);
+    } catch (err) {
+      formMsg('pn-ps-note', err.message, false);
+    }
   });
 
   /** An entry's "other rewards" rows: same fields as in Rewards rules. */
@@ -3585,7 +3643,7 @@
     if (e.type === 'click') {
       if (k === 'remove') {
         entry.actions.splice(+el.dataset.a, 1);
-        poChanged(true);
+        renderShops();
       }
       return true;
     }
@@ -3595,108 +3653,144 @@
       a.seconds = Math.round(n * RW_UNITS.find(([u]) => u === row.querySelector('[data-ak="unit"]').value)[1]);
     } else if (k === 'target') a.target = el.value;
     else a[k] = Number(el.value) || 0;
-    poChanged(false);
     return true;
   }
 
   function poInput(e) {
-    const card = e.target.closest('[data-shop]');
-    if (!card) return;
-    const shop = po.settings.shops[+card.dataset.shop];
-    const box = e.target.closest('[data-entry]');
-    const entry = box ? shop.entries[+box.dataset.entry] : null;
     const t = e.target;
-    if (entry && t.dataset.addentryaction !== undefined) {
+    const f = t.closest('[data-ps-edit]');
+    if (!f) {
+      const card = t.closest('[data-shop]');
+      if (!card || !t.dataset.s) return;
+      const shop = po.settings.shops[+card.dataset.shop];
+      shop[t.dataset.s] = t.value;
+      card.querySelector('.pn-gm-name').textContent = shop.title || shop.name;
+      poChanged(false);
+      return;
+    }
+    const d = po.edit.draft;
+    if (t.dataset.addentryaction !== undefined) {
       if (e.type !== 'change' || !t.value) return;
-      entry.actions.push({ type: t.value, amount: 0, level: 0, seconds: 0, target: t.value === 'pet' ? (po.pets[0] || '') : '', ...(RW_DEFAULT[t.value] || {}) });
-      poChanged(true);
+      d.actions.push({ type: t.value, amount: 0, level: 0, seconds: 0, target: t.value === 'pet' ? (po.pets[0] || '') : '', ...(RW_DEFAULT[t.value] || {}) });
+      renderShops();
       return;
     }
-    if (entry && poEntryAction(e, entry)) return;
-    if (entry && t.dataset.ik !== undefined) {
-      entry.items[+t.dataset.ik].count = Math.max(1, Math.floor(Number(t.value) || 1));
-      poChanged(false);
+    if (poEntryAction(e, d)) return;
+    if (t.dataset.ik !== undefined) {
+      d.items[+t.dataset.ik].count = Math.max(1, Math.floor(Number(t.value) || 1));
       return;
     }
-    if (entry && t.dataset.e) {
-      const k = t.dataset.e;
-      if (t.type === 'number') entry[k] = Number(t.value) || 0;
-      else if (k === 'commands') entry[k] = t.value.split('\n').map((x) => x.trim()).filter(Boolean);
-      else entry[k] = t.value;
-      if (k === 'name') box.querySelector('[data-ps-name]').textContent = entry.name || 'New reward';
-      if (k === 'price') box.querySelector('[data-ps-price]').textContent = poShort(entry.price);
-      poChanged(false);
+    const k = t.name;
+    if (k === 'perPlayerFree' || k === 'stockFree') {
+      const n = f.elements[k.slice(0, -4)];
+      n.disabled = t.checked;
+      d[n.name] = t.checked ? 0 : Math.max(1, Math.floor(Number(n.value) || 1));
+    } else if (k === 'commands') d.commands = t.value.split('\n').map((x) => x.trim()).filter(Boolean);
+    else if (k === 'price') d.price = Math.floor(Number(t.value) || 0);
+    else if (t.type === 'number') d[k] = Math.max(1, Math.floor(Number(t.value) || 1));
+    else if (k) d[k] = t.value;
+    if (k === 'icon') f.querySelector('.pn-ss-head').hidden = !poIsHead(d.icon);
+    if (e.type === 'change' && (k === 'icon' || k === 'iconTexture')) poIconCheck(f);
+  }
+
+  /** Shows the picture of the icon just typed; a head texture is checked first. */
+  async function poIconCheck(f) {
+    const edit = po.edit;
+    const d = edit.draft;
+    const img = f.querySelector('.pn-ss-icon');
+    const show = (src) => { img.style.visibility = ''; img.src = src; };
+    if (!poIsHead(d.icon) || !d.iconTexture.trim()) {
+      edit.head = '';
+      show('info/itemicon/' + encodeURIComponent(d.icon.trim().toLowerCase() || 'minecraft:chest'));
       return;
     }
-    if (t.dataset.s) {
-      shop[t.dataset.s] = t.dataset.bool ? t.value === 'true' : t.value;
-      card.querySelector('.pn-gm-name').textContent = shop.title || shop.name || 'New shop';
-      poChanged(false);
+    try {
+      const res = await api('api/pets/texture', { texture: d.iconTexture.trim() });
+      d.iconTexture = res.texture;
+      edit.head = 'api/pets/head/' + res.head;
+      if (po.edit !== edit || !f.isConnected) return;
+      f.elements.iconTexture.value = res.texture;
+      show(edit.head);
+      formMsg('pn-ps-edit-msg', '', true);
+    } catch (err) {
+      if (po.edit === edit && f.isConnected) formMsg('pn-ps-edit-msg', err.message, false);
     }
   }
+
   $('pn-ps-list').addEventListener('input', (e) => { if (e.target.dataset.addentryaction === undefined) poInput(e); });
-  $('pn-ps-list').addEventListener('change', (e) => { if (e.target.dataset.addentryaction !== undefined || e.target.tagName === 'SELECT') poInput(e); });
-  $('pn-ps-list').addEventListener('click', (e) => {
+  $('pn-ps-list').addEventListener('change', (e) => { if (e.target.closest('[data-ps-edit]')) poInput(e); });
+  // An item without a picture (or a typo) leaves no broken image.
+  $('pn-ps-list').addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
+  $('pn-ps-list').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { shop: shopId, draft } = po.edit;
+    const button = e.target.querySelector('[type="submit"]');
+    const d = { ...draft, name: draft.name.trim(), description: draft.description.trim(), icon: draft.icon.trim() || 'minecraft:chest',
+      iconTexture: poIsHead(draft.icon) ? draft.iconTexture.trim() : '', items: draft.items.map(({ icon, ...st }) => st) };
+    if (!d.name) return formMsg('pn-ps-edit-msg', 'Give it a name.', false);
+    const before = po.saved.shops.find((x) => x.id === shopId)?.entries.find((x) => x.id === d.id);
+    const gone = (before ? before.items : []).filter((st) => !d.items.some((x) => x.item.stack === st.item.stack)).map((st) => `${shopId}|${d.id}|${st.item.stack}`);
+    button.disabled = true;
+    try {
+      await poSaveNow((s) => {
+        const shop = s.shops.find((x) => x.id === shopId);
+        if (!shop) throw new Error('This shop is gone.');
+        const i = d.id ? shop.entries.findIndex((x) => x.id === d.id) : -1;
+        if (i < 0) shop.entries.push(d); else shop.entries[i] = d;
+      }, { items: gone });
+      po.edit = null;
+      po.note = { shop: shopId, text: d.id ? 'Saved.' : 'Added.' };
+      renderShops();
+    } catch (err) {
+      button.disabled = false;
+      formMsg('pn-ps-edit-msg', err.message, false);
+    }
+  });
+  $('pn-ps-list').addEventListener('click', async (e) => {
     const card = e.target.closest('[data-shop]');
     if (!card) return;
     const shop = po.settings.shops[+card.dataset.shop];
-    const box = e.target.closest('[data-entry]');
-    const entry = box ? shop.entries[+box.dataset.entry] : null;
-    const all = e.target.closest('[data-ps-all]');
-    if (all) { card.querySelectorAll('[data-entry]').forEach((el) => poFold(el, all.dataset.psAll === 'open')); return; }
     const head = e.target.closest('.pn-gm-toggle');
-    if (head && !e.target.closest('input, button, label, select, a')) { poFold(head.parentElement, head.parentElement.classList.contains('ps-closed')); return; }
-    if (entry && e.target.closest('[data-ak]') && poEntryAction(e, entry)) return;
+    if (head && !e.target.closest('button')) { poFold(card, card.classList.contains('ps-closed')); return; }
+    if (e.target.closest('[data-ak]') && po.edit && poEntryAction(e, po.edit.draft)) return;
     const b = e.target.closest('[data-sact]');
     if (!b) return;
     const act = b.dataset.sact;
-    if (act === 'delete') {
-      if (!confirm(`Remove the shop ${shop.name} and its NPCs? What players bought stays theirs.`)) return;
-      if (shop.id) po.removed.shops.push(shop.id);
-      po.settings.shops = po.settings.shops.filter((x) => x !== shop);
-    } else if (act === 'npcrm') {
-      po.removed.npcs.push(spotKey(shop.id, 'npcs', shop.npcs[+b.dataset.n]));
-      shop.npcs.splice(+b.dataset.n, 1);
+    const entry = shop.entries[+b.dataset.i];
+    if (act === 'addentry') return poEditOpen(shop, null);
+    if (act === 'entryedit') return poEditOpen(shop, entry);
+    if (act === 'editcancel') { po.edit = null; renderShops(); return; }
+    if (act === 'itemrm') { po.edit.draft.items.splice(+b.dataset.i, 1); renderShops(); return; }
+    try {
+      if (act === 'delete') {
+        if (!confirm(`Delete the shop ${shop.title || shop.name} with its rewards? NPCs that open it stay, without a shop. What players bought stays theirs.`)) return;
+        await poSaveNow((s) => { s.shops = s.shops.filter((x) => x.id !== shop.id); }, { shops: [shop.id] });
+        if (po.edit && po.edit.shop === shop.id) po.edit = null;
+        formMsg('pn-ps-note', 'Deleted.', true);
+      } else if (act === 'entryrm') {
+        if (!confirm(`Delete ${entry.name} from ${shop.title || shop.name}? Players who bought it keep what they got.`)) return;
+        await poSaveNow((s) => { const x = s.shops.find((y) => y.id === shop.id); x.entries = x.entries.filter((y) => y.id !== entry.id); }, { entries: [`${shop.id}|${entry.id}`] });
+        if (po.edit && po.edit.draft.id === entry.id) po.edit = null;
+        po.note = { shop: shop.id, text: 'Deleted.' };
+        renderShops();
+      }
+    } catch (err) {
+      formMsg('pn-ps-note', err.message, false);
     }
-    else if (act === 'addentry') shop.entries.push({ id: '', name: 'New reward', description: '', icon: 'minecraft:chest', iconTexture: '', price: 10, perPlayer: 0, stock: 0, items: [], commands: [], actions: [] });
-    else if (act === 'entryrm') {
-      if (!confirm(`Remove ${entry.name} from ${shop.name}?`)) return;
-      if (entry.id) po.removed.entries.push(`${shop.id}|${entry.id}`);
-      shop.entries = shop.entries.filter((x) => x !== entry);
-    } else if (act === 'itemrm') {
-      const it = entry.items[+b.dataset.i];
-      if (it && it.item) po.removed.items.push(`${shop.id}|${entry.id}|${it.item.stack}`);
-      entry.items.splice(+b.dataset.i, 1);
-    }
-    else return;
-    poChanged(true);
   });
 
   $('pn-ps-all').addEventListener('click', (e) => {
     const b = e.target.closest('[data-ps-all]');
-    if (b) $('pn-ps-list').querySelectorAll('.pn-ps-fold').forEach((el) => poFold(el, b.dataset.psAll === 'open'));
+    if (b) $('pn-ps-list').querySelectorAll('[data-shop]').forEach((el) => poFold(el, b.dataset.psAll === 'open'));
   });
 
   async function poSave(msgId) {
     if (!po.settings) return;
-    // New shops and rewards get their id on saving: the open ones stay open, found again by where they are.
-    const fresh = [];
-    po.settings.shops.forEach((shop, si) => {
-      if (!shop.id && poIsOpen('s', shop)) fresh.push([si, -1, shop.name]);
-      shop.entries.forEach((x, ei) => { if (!x.id && poIsOpen('e', x)) fresh.push([si, ei, x.name]); });
-    });
     try {
-      await api('api/points', { ...po.settings, removed: po.removed });
+      await api('api/points', { ...po.settings, removed: { shops: [], entries: [], npcs: [], items: [] } });
       po.dirty = false;
-      po.removed = { shops: [], entries: [], npcs: [], items: [] };
       formMsg(msgId, serverRunning ? 'Saved. The server picks it up within a few seconds.' : 'Saved.', true);
       await loadPoints(true);
-      fresh.forEach(([si, ei, name]) => {
-        const shop = po.settings.shops[si];
-        const x = shop && (ei < 0 ? shop : shop.entries[ei]);
-        if (x && x.id && x.name.trim() === name.trim()) poSetOpen(ei < 0 ? 's' : 'e', x, true);
-      });
-      if (fresh.length && !po.dirty) renderShops();
     } catch (err) {
       formMsg(msgId, err.message, false);
     }
@@ -8918,7 +9012,7 @@
     if (!edit) ssClaimOpen(null);
     if (!edit || !mkSettings.canCommands) ssCmdOpen(null);
     const cur = s.currency.replace(/^[^:]+:/, '').replace(/_/g, ' ');
-    document.querySelectorAll('.pn-ss-cur').forEach((el) => { el.textContent = `In ${cur}s (the market's currency)`; });
+    document.querySelectorAll('.pn-ss-cur').forEach((el) => setHelp(el, `In ${cur}s (the market's currency)`));
     $('pn-ss-closed').hidden = s.enabled;
     $('pn-ss-form').serverName.value = s.serverName || 'the server';
     $('pn-ss-form').querySelectorAll('input, button').forEach((el) => { el.disabled = !edit; });
@@ -9213,7 +9307,7 @@
     $('pn-ptl-new').hidden = !edit;
     if (!edit) { ptOpen(null); ptlOpen(null); }
     const cur = ptData.currency.replace(/^minecraft:/, '').replace(/_/g, ' ');
-    $('pn-pt-currency').textContent = `In ${cur}s (the market's currency); 0 makes it free`;
+    setHelp(document.querySelector('.pn-pt-currency'), `In ${cur}s (the market's currency); 0 makes it free`);
     ptPerkOptions();
     renderPets();
     Dirty.reset('pets');

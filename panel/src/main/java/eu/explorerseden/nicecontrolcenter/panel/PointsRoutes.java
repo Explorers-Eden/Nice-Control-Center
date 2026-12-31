@@ -23,12 +23,14 @@ final class PointsRoutes {
 	private final ServerFiles files;
 	private final DashboardProxy dashboard;
 	private final Audit audit;
+	private final ItemIcons icons;
 
-	PointsRoutes(Path serverDir, ServerFiles files, DashboardProxy dashboard, Audit audit) {
+	PointsRoutes(Path serverDir, ServerFiles files, DashboardProxy dashboard, Audit audit, ItemIcons icons) {
 		this.serverDir = serverDir;
 		this.files = files;
 		this.dashboard = dashboard;
 		this.audit = audit;
+		this.icons = icons;
 	}
 
 	private Path file() {
@@ -62,17 +64,26 @@ final class PointsRoutes {
 			Points.Settings s = Points.read(file());
 			Map<String, Object> out = new LinkedHashMap<>();
 			out.put("settings", s);
-			// The shops' skins as hashes, for the face pictures (info/heads/<hash>).
+			// The rewards' head icons as hashes, for the face pictures (info/heads/<hash>), and the pictures of their
+			// icon items and of the items they give (info/items/<hash>, "" when there's none).
+			Map<String, String> pictures = new LinkedHashMap<>();
+			Map<String, List<String>> itemPictures = new LinkedHashMap<>();
 			Map<String, String> skins = new LinkedHashMap<>();
 			for (Points.Shop shop : s.shops) {
-				String hash = Pets.skinHash(Pets.texture(shop.texture));
-				if (hash != null) skins.put(shop.id, hash);
 				for (Points.Entry e : shop.entries) {
 					String icon = Pets.skinHash(Pets.texture(e.iconTexture));
 					if (icon != null) skins.put(e.id, icon);
+					JsonObject stack = new JsonObject();
+					String id = e.icon.strip().toLowerCase(java.util.Locale.ROOT);
+					stack.addProperty("id", id.contains(":") ? id : "minecraft:" + id);
+					String picture = icons.iconFor(stack.toString());
+					if (picture != null) pictures.put(e.id, picture);
+					if (!e.items.isEmpty()) itemPictures.put(e.id, e.items.stream().map(i -> java.util.Objects.requireNonNullElse(icons.iconFor(i.item.stack), "")).toList());
 				}
 			}
 			out.put("skins", skins);
+			out.put("icons", pictures);
+			out.put("itemIcons", itemPictures);
 			// For the rewards' "other rewards" rows (same as in Rewards rules).
 			out.put("actions", eu.explorerseden.nicecontrolcenter.Rewards.ACTIONS);
 			out.put("effects", eu.explorerseden.nicecontrolcenter.Rewards.EFFECTS);
