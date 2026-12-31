@@ -132,6 +132,22 @@ public final class Cubes {
 		return e.entityTags().contains(CUBE);
 	}
 
+	/** The cube being punched right now (from the attack event until the hit is done), how it moved before, and the arena's punch strength. */
+	private static Entity punched;
+	private static net.minecraft.world.phys.Vec3 punchedMotion;
+	private static double punchPower;
+
+	/** The hit is done (CubePunchMixin): the push it gave is scaled to the arena's punch strength. */
+	public static void hitDone(Entity e) {
+		if (punched == null) return;
+		boolean mine = punched == e;
+		punched = null;
+		// A hit that didn't push it (too soon after the last one) changes nothing.
+		if (!mine || punchPower == 1 || !e.isAlive() || e.getDeltaMovement().equals(punchedMotion)) return;
+		e.setDeltaMovement(e.getDeltaMovement().multiply(punchPower, Math.min(1, punchPower), punchPower));
+		e.needsSync = true;
+	}
+
 	// ---------------------------------------------------------------- events
 
 	public static void register() {
@@ -144,12 +160,9 @@ public final class Cubes {
 				r.cubeTouched.put(entity.getUUID(), System.currentTimeMillis());
 				if (entity.entityTags().contains(TNT)) CubeMobs.prime(entity);
 				// Vanilla's punch sends a cube flying far (a bouncy one 40 blocks): scaled once the hit is done.
-				double power = r.arena.cubePower / 100.0;
-				if (power != 1) p.level().getServer().execute(() -> {
-					if (!entity.isAlive()) return;
-					entity.setDeltaMovement(entity.getDeltaMovement().multiply(power, Math.min(1, power), power));
-					entity.needsSync = true;
-				});
+				punched = entity;
+				punchedMotion = entity.getDeltaMovement();
+				punchPower = r.arena.cubePower / 100.0;
 				return InteractionResult.PASS;
 			}
 			// Players of the same round: a shove instead of a hit (or nothing when shoving is off).
