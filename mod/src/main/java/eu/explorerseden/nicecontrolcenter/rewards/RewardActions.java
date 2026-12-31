@@ -2,7 +2,9 @@ package eu.explorerseden.nicecontrolcenter.rewards;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -25,6 +27,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.server.players.NameAndId;
 
+import eu.explorerseden.nicecontrolcenter.NiceControlCenter;
 import eu.explorerseden.nicecontrolcenter.Pets;
 import eu.explorerseden.nicecontrolcenter.Rewards;
 import eu.explorerseden.nicecontrolcenter.claims.ClaimStore;
@@ -367,6 +370,106 @@ public final class RewardActions {
 			ctx.getSource().sendSuccess(() -> Component.literal(w.name() + (err == null ? ": " + pet.name + " taken away." : ": doesn't have " + pet.name + ".")), true);
 		}
 		return done;
+	}
+
+	// ---------------------------------------------------------------- the panel's player card
+
+	/**
+	 * One reward a player holds. target: which one of its type (a coupon's worth, an effect). left: ms, -1 = for good
+	 * (null for amounts); count: how many (null for timed ones); more: it can be extended.
+	 */
+	private static Map<String, Object> held(String type, String target, String label, String note, Long left, Integer count, boolean more) {
+		Map<String, Object> m = new LinkedHashMap<>();
+		m.put("type", type);
+		m.put("target", target);
+		m.put("label", label);
+		m.put("note", note);
+		m.put("left", left);
+		m.put("count", count);
+		m.put("more", more);
+		return m;
+	}
+
+	/** What a player has, one by one (same things as {@link #summary}). */
+	public static List<Map<String, Object>> held(UUID uuid) {
+		String id = uuid.toString();
+		List<Map<String, Object>> out = new ArrayList<>();
+		long fly = TempFly.secondsLeft(uuid);
+		if (fly > 0) out.add(held("fly", "", "Flight in their claims", "runs while it's on (/fly)", fly * 1000, null, true));
+		Perks.Holder h = Perks.holder(id);
+		if (h != null) {
+			h.perks.forEach((k, p) -> {
+				Perks.Kind kind = Perks.Kind.of(k);
+				if (kind == null || (p.left <= 0 && p.left != -1)) return;
+				String lv = Perks.levelText(kind, p.level);
+				out.add(held(kind.name().toLowerCase(Locale.ROOT), "", kind.shown().replace("your", "their") + (lv.isEmpty() ? "" : " " + lv), p.left == -1 ? "" : kind.runs(), p.left, null, p.left != -1));
+			});
+			for (Rewards.Effect e : Rewards.EFFECTS) {
+				if (!Perks.hasEffect(id, e.id())) continue;
+				long until = h.effects.get(e.id());
+				out.add(held("joineffect", e.id(), "Join and leave effect " + e.label(), until == -1 ? "" : "real time", until == -1 ? -1 : until - System.currentTimeMillis(), null, until != -1));
+			}
+			h.coupons.forEach((value, n) -> out.add(held("coupons", String.valueOf(value), Perks.couponName(value) + (n == 1 ? "" : "s"), "for the server shop", null, n, true)));
+			if (h.freeSpins > 0) out.add(held("freespins", "", "Free slot spins", "", null, h.freeSpins, true));
+		}
+		int extra = MarketStore.data().extraListings(id);
+		if (extra > 0) out.add(held("listings", "", "Extra market listing slots", "", null, extra, true));
+		Pets.Owner o = PetStore.data().owners.get(id);
+		if (o != null && o.slots > 0) out.add(held("petslots", "", "Extra pets out at once", "2 at most", null, o.slots, o.slots < 2));
+		return out;
+	}
+
+	/** Extends or revokes one reward a player holds (from the panel's player card). Returns why it didn't work, or null. */
+	public static String admin(MinecraftServer server, String player, String name, String action, String type, String target, long seconds, int amount, String by) {
+		UUID uuid;
+		try {
+			uuid = UUID.fromString(player);
+		} catch (IllegalArgumentException e) {
+			return "Unknown player.";
+		}
+		String id = uuid.toString();
+		Map<String, Object> has = held(uuid).stream().filter(x -> x.get("type").equals(type) && x.get("target").equals(target)).findFirst().orElse(null);
+		if (has == null) return "They don't have that any more.";
+		ServerPlayer online = server.getPlayerList().getPlayer(uuid);
+		String who = online != null ? online.getGameProfile().name() : name == null || name.isBlank() ? id : name;
+		String admin = by == null || by.isBlank() ? "an admin" : by;
+		if (action.equals("revoke")) {
+			boolean done = switch (type) {
+				case "coupons" -> Perks.takeCoupons(id, Integer.parseInt(target));
+				case "joineffect" -> Perks.takeEffect(id, target);
+				default -> take(uuid, online, type);
+			};
+			if (!done) return "They don't have that any more.";
+			NiceControlCenter.LOGGER.info("Rewards: {} revoked {} from {}", admin, has.get("label"), who);
+			return null;
+		}
+		if (!action.equals("extend")) return "Unknown action.";
+		if (!Boolean.TRUE.equals(has.get("more"))) return "That can't be extended.";
+		Rewards.Action a = new Rewards.Action();
+		a.type = type;
+		a.target = type.equals("joineffect") ? target : "";
+		if (has.get("left") != null) {
+			// 0 would make an effect last for good.
+			if (seconds < 1) return "Type for how long.";
+			a.seconds = seconds;
+		} else a.amount = amount;
+		if (type.equals("coupons")) a.level = Integer.parseInt(target);
+		else {
+			// The level stays as it is.
+			Perks.Kind k = Perks.Kind.of(type);
+			if (k != null) a.level = k == Perks.Kind.HASTE ? Perks.holder(id).perks.get(k.name()).level : Perks.factor(id, k);
+		}
+		String line;
+		try {
+			line = give(server, uuid, online == null && (name == null || name.isBlank()) ? null : who, online, a, admin, false);
+		} catch (Refused r) {
+			String why = r.getMessage();
+			return Character.toUpperCase(why.charAt(0)) + why.substring(1);
+		}
+		// Flight tells them itself.
+		if (online != null && !type.equals("fly")) online.sendSystemMessage(Component.literal("Reward: " + line).withStyle(ChatFormatting.GOLD));
+		NiceControlCenter.LOGGER.info("Rewards: {} extended {} of {}: {}", admin, has.get("label"), who, line);
+		return null;
 	}
 
 	/** What a player has, for /perks, /reward info and the panel. */

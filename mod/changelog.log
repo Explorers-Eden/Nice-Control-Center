@@ -1,4 +1,6 @@
 # Minecraft Version(s): 26.1–26.4
+## 1.124.0
+- Dashboard → Players: a Rewards tab on the player card with everything they hold (flight time, boosts, join and leave effects, coupons, free spins, extra listing and pet slots) and how much is left. Each one can be extended or revoked, also while the player is offline; coupons by worth and effects one by one. The player is told when something is added
 ## 1.123.3
 - NPCs that walk go through every door that isn't in their way: doors placed sideways look open but count as closed in Minecraft, so NPCs took them for a wall (iron doors too). Now it's about where the door's panel is; a doorway that looks closed still stops them, and they take another way when there is one
 - A place an NPC got stuck at is a way again as soon as the block there changes, e.g. when someone opens the door. It was avoided for the full 10 minutes before

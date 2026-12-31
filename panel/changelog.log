@@ -1,3 +1,5 @@
+## 1.108.0
+- Players: extending and revoking rewards on the player card's new Rewards tab needs the "manage players" permission (needs mod 1.124.0)
 ## 1.107.0
 - Rewards → Reward shops and Market → Server shop: drag rewards and listings (claim blocks, commands, pets) by their grip to change their order; it saves right away, and players see them in that order. Arrow keys on a grip work too. These tables no longer sort by a click on a column
 ## 1.106.0

@@ -1882,6 +1882,8 @@
   }
 
   function renderPlayerDetail() {
+    // The time to add isn't redrawn while someone is typing or picking it.
+    if (document.activeElement && document.activeElement.closest('[data-reward-form]')) return;
     const d = playersState.data;
     const box = $('np-player-detail');
     if (!d || !playersState.selected) {
@@ -1934,6 +1936,7 @@
     const claims = claimsSection(p, d);
     const market = marketSection(p, d);
     const pets = petsSection(p, d);
+    const rewards = rewardsSection(p, d);
     const checks = clientSection(p) + miningSection(p)
       + (p.tags && p.tags.length ? `<h4 class="np-subhead">Tags</h4><div class="np-chips">${p.tags.map((t) => `<span class="np-tag">${esc(t)}</span>`).join('')}</div>` : '');
     const ownClaims = d.claims ? d.claims.owned.length + d.claims.member.length : (p.claims || []).length;
@@ -1944,6 +1947,7 @@
       ['claims', 'Claims', 'bi-bounding-box', claims, ownClaims],
       ['market', 'Market', 'bi-shop', market, d.market ? d.market.listings.length : 0],
       ['pets', 'Pets', 'bi-emoji-smile', pets, d.pets ? d.pets.owned.length : 0],
+      ['rewards', 'Rewards', 'bi-gift', rewards, d.held ? d.held.length : 0],
       ['checks', 'Checks', 'bi-shield-check', checks, p.mining && p.mining.flags && p.mining.flags.length ? '!' : 0],
     ].filter((t) => t[3]);
     if (!tabs.some((t) => t[0] === playersState.tab)) playersState.tab = 'overview';
@@ -1973,7 +1977,7 @@
     if (d.market) bits.push(['market', 'bi-bank', `${num(d.market.mailbox.balance || 0)} ${d.market.currency} in the bank`]);
     if (d.market && (d.market.listings.length || d.market.sales.length)) bits.push(['market', 'bi-shop', `${num(d.market.listings.length)} on the market · ${num(d.market.sales.length)} recent trades`]);
     if (d.pets && d.pets.owned.length) bits.push(['pets', 'bi-emoji-smile', `${num(d.pets.owned.length)} pet${d.pets.owned.length === 1 ? '' : 's'}`]);
-    if (d.rewards && d.rewards.length) bits.push(['', 'bi-gift', d.rewards.length === 1 ? d.rewards[0] : `${d.rewards.length} rewards: ${d.rewards.join(' · ')}`]);
+    if (d.rewards && d.rewards.length) bits.push(['rewards', 'bi-gift', d.rewards.length === 1 ? d.rewards[0] : `${d.rewards.length} rewards: ${d.rewards.join(' · ')}`]);
     if (p.waypoints && p.waypoints.length) bits.push(['places', 'bi-signpost-2', `${num(p.waypoints.length)} waypoint${p.waypoints.length === 1 ? '' : 's'}`]);
     if (p.mining && p.mining.flags && p.mining.flags.length) bits.push(['checks', 'bi-exclamation-triangle', 'x-ray hint']);
     return bits.length ? `<div class="np-chips np-player-summary">${bits.map(([tab, icon, text]) => `<button type="button" class="np-tag" data-player-tab="${tab}"><i class="bi ${icon}"></i>${esc(text)}</button>`).join('')}</div>` : '';
@@ -2067,6 +2071,60 @@
     setTimeout(() => { playersState.petNote = ''; renderPlayerDetail(); }, 5000);
   }
 
+  /** "2 h 5 min", as the mod writes it. */
+  function rewardLeft(ms) {
+    if (ms === -1) return 'for good';
+    const s = Math.floor(Math.max(0, ms) / 1000);
+    if (s < 120) return `${s} s`;
+    const m = Math.floor(s / 60);
+    if (m < 120) return `${m} min`;
+    const h = Math.floor(m / 60);
+    if (h < 48) return `${h} h${m % 60 ? ` ${m % 60} min` : ''}`;
+    return `${Math.floor(h / 24)} days${h % 24 ? ` ${h % 24} h` : ''}`;
+  }
+
+  /** Rewards tab: the flight time, boosts, coupons, slots… they hold; admins can extend or revoke each. */
+  function rewardsSection(p, d) {
+    if (!p.uuid || !d.held) return '';
+    const st = playersState;
+    const note = st.rewardNote ? `<p class="np-loc-sub ${st.rewardNoteError ? 'np-pet-error' : ''}">${esc(st.rewardNote)}</p>` : '';
+    if (!d.held.length) return `<p class="np-empty">${esc(p.name)} has no rewards right now.</p>${note}`;
+    const rows = d.held.map((r) => {
+      const key = `${r.type}|${r.target}`;
+      const timed = r.left != null;
+      const form = st.rewardOpen === `${p.uuid}|${key}` ? `<form class="np-pet-actions" data-reward-form>
+          <input type="number" name="n" min="1" max="100000" value="1" aria-label="How much to add">
+          ${timed ? '<select name="unit" aria-label="Unit"><option value="60">minutes</option><option value="3600" selected>hours</option><option value="86400">days</option></select>' : ''}
+          <button type="submit" class="np-btn small primary"><i class="bi bi-plus-lg"></i> Add</button>
+          <button type="button" class="np-btn small" data-reward-act="close">Cancel</button></form>`
+        : `<div class="np-pet-actions">${r.more ? `<button type="button" class="np-btn small" data-reward-act="open"><i class="bi bi-plus-lg"></i> ${timed ? 'Extend' : 'Add more'}</button>` : ''}
+          <button type="button" class="np-btn small danger" data-reward-act="revoke"><i class="bi bi-trash"></i> Revoke</button></div>`;
+      return `<tr data-reward="${esc(key)}"><td><b>${esc(r.label)}</b>${r.note ? `<br><small class="np-loc-sub">${esc(r.note)}</small>` : ''}</td>
+        <td>${timed ? rewardLeft(r.left) : `×${num(r.count)}`}</td><td>${d.actions ? form : ''}</td></tr>`;
+    }).join('');
+    return `<div class="np-rewards" data-uuid="${esc(p.uuid)}"><div class="np-table-wrap"><table class="np-table"><thead><tr><th>Reward</th><th>Left</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>${note}
+      <p class="np-loc-sub">Pets are on their own tab; points under Rewards → Points.</p></div>`;
+  }
+
+  async function rewardAction(uuid, key, body, done) {
+    const [type, target] = key.split('|');
+    let error = null;
+    try {
+      const res = await api('api/players/rewards', { method: 'POST', body: JSON.stringify({ uuid, name: (playersState.data.detail || {}).name, type, target, ...body }) });
+      error = res.error || null;
+    } catch (e) {
+      error = e.message === 'HTTP 403' ? "Your account isn't allowed to do that." : 'The server did not respond: ' + e.message;
+    }
+    playersState.rewardNote = error || done;
+    playersState.rewardNoteError = !!error;
+    if (!error) playersState.rewardOpen = null;
+    if (document.activeElement && document.activeElement.closest('[data-reward-form]')) document.activeElement.blur();
+    renderPlayerDetail();
+    loadPlayers();
+    clearTimeout(playersState.rewardTimer);
+    playersState.rewardTimer = setTimeout(() => { playersState.rewardNote = ''; renderPlayerDetail(); }, 5000);
+  }
+
   /** What the player's game reports: brand and mods seen through their network channels. */
   function clientSection(p) {
     const c = p.clientInfo;
@@ -2134,6 +2192,15 @@
       loadPlayers();
     });
     $('np-player-detail').addEventListener('submit', (e) => {
+      const rf = e.target.closest('[data-reward-form]');
+      if (rf) {
+        e.preventDefault();
+        const n = Math.floor(Number(rf.elements.n.value)) || 0;
+        const unit = rf.elements.unit;
+        rewardAction(rf.closest('[data-uuid]').dataset.uuid, rf.closest('[data-reward]').dataset.reward,
+          { action: 'extend', ...(unit ? { seconds: n * Number(unit.value) } : { amount: n }) }, 'Added.');
+        return;
+      }
       if (e.target.id !== 'np-player-actions') return;
       e.preventDefault();
       playerAction(e.target.dataset.uuid, 'message', $('np-player-msg').value);
@@ -2163,6 +2230,23 @@
         }
         loadPlayers();
         setTimeout(() => { playersState.marketNote = ''; renderPlayerDetail(); }, 5000);
+        return;
+      }
+      const rb = e.target.closest('[data-reward-act]');
+      if (rb) {
+        const uuid = rb.closest('[data-uuid]').dataset.uuid;
+        const row = rb.closest('[data-reward]');
+        const act = rb.dataset.rewardAct;
+        if (act === 'revoke') {
+          const what = row.querySelector('b').textContent;
+          if (confirm(`Revoke ${what} from ${(playersState.data.detail || {}).name}? All of it goes; it doesn't come back.`)) rewardAction(uuid, row.dataset.reward, { action: 'revoke' }, 'Revoked.');
+          return;
+        }
+        rb.blur();
+        playersState.rewardOpen = act === 'open' ? `${uuid}|${row.dataset.reward}` : null;
+        renderPlayerDetail();
+        const input = $('np-player-detail').querySelector('[data-reward-form] input');
+        if (input) { input.focus(); input.select(); }
         return;
       }
       const pb = e.target.closest('[data-pet-act]');

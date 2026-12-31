@@ -1415,6 +1415,9 @@ body.embedded { background: transparent !important; }
 .np-pet-actions select, .np-pet-give select { height: 30px; font: inherit; font-size: var(--fs-sm); color: var(--text); background: var(--inset); border: 1px solid rgba(var(--ink),.12); border-radius: 8px; padding: 0 8px; }
 .np-pet-give { padding-top: 8px; border-top: 1px solid rgba(var(--ink),.06); }
 .np-pet-error { color: var(--poor); }
+.np-rewards td:last-child { text-align: right; }
+.np-rewards .np-pet-actions { justify-content: flex-end; }
+.np-rewards input[type="number"] { width: 84px; height: 30px; font: inherit; font-size: var(--fs-sm); color: var(--text); background: var(--inset); border: 1px solid rgba(var(--ink),.12); border-radius: 8px; padding: 0 8px; }
 
 /* Inventories laid out like the game's (players: armour + off hand, three rows, hotbar; ender chest; grave). */
 .np-inv { display: inline-grid; gap: 3px; padding: 8px; margin: 4px 0 10px; border-radius: 10px; background: rgba(127,127,127,.08); border: 1px solid rgba(127,127,127,.2); max-width: 100%; overflow-x: auto; }

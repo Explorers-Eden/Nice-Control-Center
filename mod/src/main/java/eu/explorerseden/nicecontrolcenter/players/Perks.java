@@ -63,6 +63,16 @@ public final class Perks {
 			return this == POINTSBOOST ? PointsStore.settings().name + " boost" : label;
 		}
 
+		/** When its time runs, in a few words. */
+		public String runs() {
+			return switch (clock) {
+				case ACTIVE -> "runs while they're online and not AFK";
+				case IN_CLAIM -> "runs while they're in their claims";
+				case LISTING -> "runs while they have a market listing";
+				case REAL -> "real time";
+			};
+		}
+
 		public static Kind of(String id) {
 			for (Kind k : values()) if (k.name().equalsIgnoreCase(id)) return k;
 			return null;
@@ -270,6 +280,14 @@ public final class Perks {
 		return true;
 	}
 
+	/** Takes the coupons of one worth away. */
+	public static synchronized boolean takeCoupons(String uuid, int value) {
+		Holder h = holders.get(uuid);
+		if (h == null || h.coupons.remove(value) == null) return false;
+		changed();
+		return true;
+	}
+
 	public static int freeSpins(String uuid) {
 		Holder h = holders.get(uuid);
 		return h == null ? 0 : Math.max(0, h.freeSpins);
@@ -339,6 +357,16 @@ public final class Perks {
 		h.effects.clear();
 		h.joinEffect = null;
 		h.leaveEffect = null;
+		changed();
+		return true;
+	}
+
+	/** Takes one effect away (off too, when it was on). */
+	public static synchronized boolean takeEffect(String uuid, String effect) {
+		Holder h = holders.get(uuid);
+		if (h == null || h.effects.remove(effect) == null) return false;
+		if (effect.equals(h.joinEffect)) h.joinEffect = null;
+		if (effect.equals(h.leaveEffect)) h.leaveEffect = null;
 		changed();
 		return true;
 	}

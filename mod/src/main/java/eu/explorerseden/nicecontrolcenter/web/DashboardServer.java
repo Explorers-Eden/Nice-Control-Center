@@ -501,6 +501,7 @@ public final class DashboardServer {
 							result.put("pets", onServerThread(() -> eu.explorerseden.nicecontrolcenter.pets.PetStore.forPlayer(u)));
 							// Non-item rewards they hold (flight, perks, coupons, slots).
 							result.put("rewards", onServerThread(() -> eu.explorerseden.nicecontrolcenter.rewards.RewardActions.summary(java.util.UUID.fromString(u))));
+							result.put("held", onServerThread(() -> eu.explorerseden.nicecontrolcenter.rewards.RewardActions.held(java.util.UUID.fromString(u))));
 							result.put("market", onServerThread(() -> eu.explorerseden.nicecontrolcenter.players.PlayerExtras.market(u)));
 						}
 					}
@@ -520,6 +521,25 @@ public final class DashboardServer {
 				java.util.function.Function<String, String> s = k -> body.has(k) && !body.get(k).isJsonNull() ? body.get(k).getAsString() : "";
 				String error = onServerThread(() -> eu.explorerseden.nicecontrolcenter.pets.PetStore.adminAction(minecraft, s.apply("uuid"), s.apply("name"),
 						s.apply("action"), s.apply("pet"), s.apply("how"), by));
+				Map<String, Object> result = new LinkedHashMap<>();
+				result.put("error", error);
+				sendJson(exchange, result);
+			}
+			case "/api/players/rewards" -> {
+				if (!requirePost(exchange)) {
+					return;
+				}
+				if (!config.web_player_actions || !eu.explorerseden.nicecontrolcenter.core.PanelFeatures.on()) {
+					sendJson(exchange, Map.of("error", "Player actions from the dashboard are switched off (web_player_actions)."));
+					return;
+				}
+				JsonObject body = jsonBody(exchange);
+				String by = exchange.getRequestHeaders().getFirst("X-NCC-User");
+				java.util.function.Function<String, String> s = k -> body.has(k) && !body.get(k).isJsonNull() ? body.get(k).getAsString() : "";
+				long seconds = body.has("seconds") ? body.get("seconds").getAsLong() : 0;
+				int amount = body.has("amount") ? body.get("amount").getAsInt() : 0;
+				String error = onServerThread(() -> eu.explorerseden.nicecontrolcenter.rewards.RewardActions.admin(minecraft, s.apply("uuid"), s.apply("name"),
+						s.apply("action"), s.apply("type"), s.apply("target"), seconds, amount, by));
 				Map<String, Object> result = new LinkedHashMap<>();
 				result.put("error", error);
 				sendJson(exchange, result);
