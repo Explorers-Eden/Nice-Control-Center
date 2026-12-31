@@ -837,6 +837,10 @@ body .pn-borders select { -webkit-appearance: none; appearance: none; padding-ri
 .pn-pt-subhead { margin: 18px 0 4px; }
 .pn-pt-pair input[type=date], .pn-pt-pair input[type=number] { font: inherit; font-size: var(--fs-sm); color: var(--text); background: rgba(var(--ink),.06);
   border: 1px solid rgba(var(--ink),.12); border-radius: 8px; padding: 0 8px; height: 34px; box-sizing: border-box; color-scheme: light dark; }
+.pn-drag { flex: none; margin: 0 -4px 0 -6px; padding: 4px 2px; border: 0; border-radius: 6px; background: none; color: var(--faint); font-size: 16px; line-height: 1; cursor: grab; touch-action: none; }
+.pn-drag:hover, .pn-drag:focus-visible { color: var(--accent); }
+.pn-dragging td { background: color-mix(in srgb, var(--accent, #7b93ff) 14%, transparent); }
+.pn-ordering, .pn-ordering * { cursor: grabbing !important; user-select: none; }
 .pn-ss-noicon { display: inline-block; width: 24px; height: 24px; flex: none; }
 .pn-ss-icon { vertical-align: middle; margin-right: 8px; image-rendering: pixelated; }
 .np-form-row > span:first-child:has(.pn-ss-icon) { flex-direction: row; align-items: center; gap: 0; }

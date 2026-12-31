@@ -1818,8 +1818,10 @@
       if (MONTH.test(raw) && /\d/.test(raw)) { const d = Date.parse(raw.replace(/ · .*/, '')); if (Number.isFinite(d)) return { kind: 0, v: d }; }
       return { kind: 1, v: raw.toLowerCase() };
     }
-    const sortable = (t) => t.tBodies[0] && !t.tBodies[0].querySelector('input:not([type="checkbox"]), select, textarea');
+    // Tables put in order by hand (OrderRows) show that order.
+    const sortable = (t) => t.tBodies[0] && !t.classList.contains('pn-order') && !t.tBodies[0].querySelector('input:not([type="checkbox"]), select, textarea');
     function apply(t) {
+      if (t.classList.contains('pn-order')) return;
       const s = state.get(key(t));
       t.querySelectorAll('thead th').forEach((th, i) => {
         th.classList.toggle('pn-sort-asc', !!s && s.col === i && s.dir > 0);
@@ -1861,6 +1863,69 @@
     document.querySelectorAll('table.np-table').forEach((t) => { watch(t); apply(t); });
     return { apply };
   })();
+
+  // ── Rows put in order by hand ──
+  // Drag a row by its grip (mouse or touch), or press the arrow keys on it; Escape puts a dragged row back.
+  // save(order, table) gets the old positions in their new order and draws the table again.
+  const dragGrip = (name, on) => (on ? `<button type="button" class="pn-drag" title="Drag to change the order" aria-label="Move ${esc(name)} (arrow keys)"><i class="bi bi-grip-vertical"></i></button>` : '');
+  const reordered = (list, order) => order.map((i) => list[i]);
+  function orderRows(root, save) {
+    let busy = false;
+    const tables = () => (root.tagName === 'TABLE' ? [root] : [...root.querySelectorAll('table.pn-order')]);
+    async function commit(table, before) {
+      const order = [...table.tBodies[0].rows].map((r) => before.indexOf(r));
+      if (order.every((x, i) => x === i)) return;
+      busy = true;
+      try { await save(order, table); } finally { busy = false; }
+    }
+    root.addEventListener('pointerdown', (e) => {
+      const grip = e.target.closest('.pn-drag');
+      if (!grip || busy || e.button) return;
+      e.preventDefault();
+      grip.focus({ preventScroll: true });
+      const row = grip.closest('tr');
+      const table = grip.closest('table');
+      const body = table.tBodies[0];
+      const before = [...body.rows];
+      busy = true;
+      row.classList.add('pn-dragging');
+      document.body.classList.add('pn-ordering');
+      const move = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        if (ev.clientY < 90) window.scrollBy(0, -12); else if (ev.clientY > innerHeight - 60) window.scrollBy(0, 12);
+        const next = [...body.rows].find((r) => { const b = r.getBoundingClientRect(); return r !== row && ev.clientY < b.top + b.height / 2; }) || null;
+        if (next !== row.nextElementSibling) body.insertBefore(row, next);
+      };
+      const end = (ev) => {
+        if (ev.type === 'keydown' ? ev.key !== 'Escape' : ev.pointerId !== e.pointerId) return;
+        document.removeEventListener('pointermove', move);
+        for (const t of ['pointerup', 'pointercancel', 'keydown']) document.removeEventListener(t, end);
+        row.classList.remove('pn-dragging');
+        document.body.classList.remove('pn-ordering');
+        busy = false;
+        // Drawn again while dragging (someone else saved): nothing to save.
+        if (!row.isConnected) return;
+        if (ev.type === 'pointerup') commit(table, before); else body.append(...before);
+      };
+      document.addEventListener('pointermove', move);
+      for (const t of ['pointerup', 'pointercancel', 'keydown']) document.addEventListener(t, end);
+    });
+    root.addEventListener('keydown', async (e) => {
+      const grip = e.target.closest('.pn-drag');
+      if (!grip || busy || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      e.preventDefault();
+      const row = grip.closest('tr');
+      const table = grip.closest('table');
+      const before = [...table.tBodies[0].rows];
+      const to = before.indexOf(row) + (e.key === 'ArrowUp' ? -1 : 1);
+      if (to < 0 || to >= before.length) return;
+      const at = tables().indexOf(table);
+      if (e.key === 'ArrowUp') before[to].before(row); else before[to].after(row);
+      await commit(table, before);
+      tables()[at]?.tBodies[0].rows[to]?.querySelector('.pn-drag')?.focus();
+    });
+  }
+
   // The browser never blocks a Save by itself: a saved value off a field's step (2304 MB with steps of 256) made it
   // refuse silently. The panel checks every value and says what's wrong.
   document.querySelectorAll('form').forEach((f) => { f.noValidate = true; });
@@ -3479,7 +3544,7 @@
     $('pn-ps-list').innerHTML = s.shops.map((shop, si) => {
       const npcs = (po.npcs || []).filter((n) => n.shop === shop.id);
       const row = (label, tip, html) => `<label class="np-form-row"><span>${label}<small class="pn-comment">${tip}</small></span>${html}</label>`;
-      const rows = shop.entries.map((e, ei) => poRow(e, ei, edit)).join('');
+      const rows = shop.entries.map((e, ei) => poRow(e, ei, edit, shop.entries.length > 1)).join('');
       return `<section class="np-card pn-ps-shop pn-ps-fold${poOpen.has('s' + shop.id) ? '' : ' ps-closed'}" data-shop="${si}">
         <div class="pn-rw-head pn-gm-toggle" title="Open or close">
           <i class="bi bi-chevron-right pn-gm-chevron"></i>
@@ -3492,7 +3557,7 @@
           ${row('Command name', 'One word, for the /points shop commands', `<input type="text" data-s="name" value="${esc(shop.name)}" maxlength="32" ${edit ? '' : 'disabled'}>`)}
           ${row('Greeting', 'A line on top of the menu', `<input type="text" data-s="greeting" value="${esc(shop.greeting)}" maxlength="300" placeholder="Spend your points on something nice!" ${edit ? '' : 'disabled'}>`)}
         </div>
-        <div class="np-table-wrap"><table class="np-table pn-cl-table">${rows ? `<thead><tr><th>Reward</th><th>Gives</th><th>Price</th><th>Per player</th><th>In all</th><th>Bought</th><th></th></tr></thead><tbody>${rows}</tbody>`
+        <div class="np-table-wrap"><table class="np-table pn-cl-table pn-order">${rows ? `<thead><tr><th>Reward</th><th>Gives</th><th>Price</th><th>Per player</th><th>In all</th><th>Bought</th><th></th></tr></thead><tbody>${rows}</tbody>`
           : '<tbody><tr><td class="pn-hint">No rewards yet. Add one below.</td></tr></tbody>'}</table></div>
         <div class="np-form-actions">${edit ? '<button type="button" class="np-btn small" data-sact="addentry"><i class="bi bi-plus-lg"></i> Add reward</button>' : ''}<span class="np-form-msg ok">${po.note && po.note.shop === shop.id ? esc(po.note.text) : ''}</span></div>
         ${edit && po.edit && po.edit.shop === shop.id ? poEditor(shop, po.edit.draft) : ''}
@@ -3505,12 +3570,12 @@
 
   const poPic = (src) => (src ? `<img src="${esc(src)}" alt="" width="24" height="24">` : '<span class="pn-ss-noicon"></span>');
   /** A reward in its shop's table. */
-  function poRow(e, ei, edit) {
+  function poRow(e, ei, edit, order) {
     const icon = po.skins[e.id] ? 'info/heads/' + po.skins[e.id] : po.icons[e.id] ? 'info/items/' + po.icons[e.id] : '';
     const gives = [...e.items.map((st) => `${poNum(st.count)} × ${mcHtml(st.item.name)}`),
       ...(e.actions || []).map((a) => esc((po.actions.find((t) => t.id === a.type) || { label: a.type }).label)),
       ...((e.commands || []).length ? [`${e.commands.length} command${e.commands.length === 1 ? '' : 's'}`] : [])];
-    return `<tr><td><div class="pn-mk-item">${poPic(icon)}<span>${esc(e.name)}<small class="pn-hint">${esc(e.description || '')}</small></span></div></td>
+    return `<tr><td><div class="pn-mk-item">${dragGrip(e.name, edit && order)}${poPic(icon)}<span>${esc(e.name)}<small class="pn-hint">${esc(e.description || '')}</small></span></div></td>
       <td>${gives.join('<br>')}</td><td>${e.price ? esc(poShort(e.price)) : 'free'}</td><td>${e.perPlayer ? poNum(e.perPlayer) : 'no limit'}</td><td>${e.stock ? poNum(e.stock) : 'no limit'}</td><td>${poNum((po.balances.sold || {})[e.id])}</td>
       <td>${edit ? `<button type="button" class="np-btn small" data-sact="entryedit" data-i="${ei}"><i class="bi bi-pencil"></i> Edit</button>
         <button type="button" class="np-btn small" data-sact="entryrm" data-i="${ei}" title="Delete this reward"><i class="bi bi-trash"></i></button>` : ''}</td></tr>`;
@@ -3777,6 +3842,18 @@
     } catch (err) {
       formMsg('pn-ps-note', err.message, false);
     }
+  });
+
+  orderRows($('pn-ps-list'), async (order, table) => {
+    const shop = po.settings.shops[+table.closest('[data-shop]').dataset.shop];
+    const ids = reordered(shop.entries, order).map((x) => x.id);
+    try {
+      await poSaveNow((s) => { s.shops.find((x) => x.id === shop.id).entries.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); });
+      po.note = { shop: shop.id, text: 'Order saved.' };
+    } catch (err) {
+      formMsg('pn-ps-note', err.message, false);
+    }
+    renderShops();
   });
 
   $('pn-ps-all').addEventListener('click', (e) => {
@@ -9059,12 +9136,12 @@
   function renderServerShop() {
     const s = mkSettings.settings;
     $('pn-ss-claims').innerHTML = s.claimBlocks.length ? `<thead><tr><th>Listing</th><th>Price</th><th>On sale</th><th>For sale</th><th></th></tr></thead><tbody>${s.claimBlocks.map((o, i) => `
-      <tr><td><div class="pn-mk-item">${ssIcon((mkSettings.claimIcons || [])[i], (mkSettings.claimHeads || [])[i])}<span>${Number(o.blocks).toLocaleString()} claim blocks</span></div></td>
+      <tr><td><div class="pn-mk-item">${dragGrip(`${o.blocks} claim blocks`, can('settings.server') && s.claimBlocks.length > 1)}${ssIcon((mkSettings.claimIcons || [])[i], (mkSettings.claimHeads || [])[i])}<span>${Number(o.blocks).toLocaleString()} claim blocks</span></div></td>
       <td>${Number(o.price).toLocaleString()}</td><td>${ptSale(o)}</td><td>${o.forSale === false ? 'no' : 'yes'}</td><td>${ssActions(i)}</td></tr>`).join('')}</tbody>`
       : '<tbody><tr><td class="pn-hint">No claim blocks for sale. Add a listing below.</td></tr></tbody>';
     const cmdEdit = mkSettings.canCommands;
     $('pn-ss-cmds').innerHTML = s.commandOffers.length ? `<thead><tr><th>Listing</th><th>Price</th><th>On sale</th><th>Per player</th><th>For sale</th><th></th></tr></thead><tbody>${s.commandOffers.map((o, i) => `
-      <tr><td><div class="pn-mk-item">${ssIcon((mkSettings.commandIcons || [])[i], (mkSettings.commandHeads || [])[i])}<span>${esc(o.name)}<small class="pn-hint">${esc(o.description || '')}</small></span></div></td>
+      <tr><td><div class="pn-mk-item">${dragGrip(o.name, can('settings.server') && cmdEdit && s.commandOffers.length > 1)}${ssIcon((mkSettings.commandIcons || [])[i], (mkSettings.commandHeads || [])[i])}<span>${esc(o.name)}<small class="pn-hint">${esc(o.description || '')}</small></span></div></td>
       <td>${Number(o.price).toLocaleString()}</td><td>${ptSale(o)}</td><td>${o.perPlayer ? Number(o.perPlayer).toLocaleString() : 'no limit'}</td><td>${o.forSale === false ? 'no' : 'yes'}</td>
       <td>${cmdEdit ? ssActions(i) : ''}</td></tr>`).join('')}</tbody>`
       : '<tbody><tr><td class="pn-hint">No command listings. Add one below.</td></tr></tbody>';
@@ -9249,6 +9326,20 @@
   $('pn-ss-claims').addEventListener('click', ssTableClick('claimBlocks', ssClaimOpen, 'pn-ss-claim-note', (o) => `the listing of ${Number(o.blocks).toLocaleString()} claim blocks`));
   $('pn-ss-cmds').addEventListener('click', ssTableClick('commandOffers', ssCmdOpen, 'pn-ss-cmd-note', (o) => o.name));
 
+  orderRows($('pn-ss-claims'), async (order) => {
+    // An open editor stays with its listing.
+    const at = ssClaimEditing;
+    if (await mkSave({ claimBlocks: reordered(mkSettings.settings.claimBlocks, order) }, 'pn-ss-claim-note', 'Order saved.')) {
+      if (at !== null) ssClaimEditing = order.indexOf(at);
+    } else renderServerShop();
+  });
+  orderRows($('pn-ss-cmds'), async (order) => {
+    const at = ssCmdEditing;
+    if (await mkSave({ commandOffers: reordered(mkSettings.settings.commandOffers, order) }, 'pn-ss-cmd-note', 'Order saved.')) {
+      if (at !== null) ssCmdEditing = order.indexOf(at);
+    } else renderServerShop();
+  });
+
   $('pn-ss-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (await mkSave({ serverName: e.target.serverName.value.trim() }, 'pn-ss-msg', 'Saved.')) Dirty.reset('servershop');
@@ -9350,7 +9441,7 @@
     $('pn-ptl-intro').textContent = (s.enabled ? '' : 'Pets are off (Community → Pets), so none are sold right now. ')
       + (pets.length ? `${listed.length} of ${pets.length} pet${pets.length === 1 ? '' : 's'} listed.` : 'Add pets under Community → Pets first.');
     $('pn-ptl-table').innerHTML = listed.length ? `<thead><tr><th>Pet</th><th>Price</th><th>On sale</th><th>Sold</th><th>Players with it</th><th></th></tr></thead><tbody>${listed.map((p) => `
-      <tr><td><div class="pn-mk-item">${ptFace(ptData.heads[p.id])}<span>${esc(p.name)}</span></div></td>
+      <tr><td><div class="pn-mk-item">${dragGrip(p.name, edit && listed.length > 1)}${ptFace(ptData.heads[p.id])}<span>${esc(p.name)}</span></div></td>
       <td>${p.price ? Number(p.price).toLocaleString() : 'free'}</td><td>${ptSale(p)}</td>
       <td>${Number(sold[p.id] || 0).toLocaleString()}${p.stock > 0 ? ' of ' + Number(p.stock).toLocaleString() : ''}${p.stock > 0 && (sold[p.id] || 0) >= p.stock ? ' <span class="pn-warn">sold out</span>' : ''}</td>
       <td>${Number(owners[p.id] || 0).toLocaleString()}</td>
@@ -9717,6 +9808,11 @@
     if (!pet || !confirm(`Stop selling ${pet.name}? The pet stays (Community → Pets), and players who have it keep it.`)) return;
     if (ptlEditing === pet.id) ptlOpen(null);
     await ptSave(ptData.settings.pets.map((p) => (p.id === pet.id ? { ...p, forSale: false } : p)), 'pn-ptl-note', 'Listing removed.');
+  });
+  orderRows($('pn-ptl-table'), async (order) => {
+    // Only the listed pets change places; the others stay where they are in the list.
+    const next = reordered(ptData.settings.pets.filter(ptListed), order);
+    if (!await ptSave(ptData.settings.pets.map((p) => (ptListed(p) ? next.shift() : p)), 'pn-ptl-note', 'Order saved.')) renderPets();
   });
   ptlOpen(null);
 
